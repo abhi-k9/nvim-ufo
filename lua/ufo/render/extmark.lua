@@ -26,6 +26,7 @@ function M.getHighlightsAndInlayByRange(bufnr, startRange, endRange, namespaces)
         local marks = api.nvim_buf_get_extmarks(bufnr, ns, startRange, endRange, {details = true})
         for _, m in ipairs(marks) do
             local sr, sc, details = m[2], m[3], m[4]
+            ---@cast details -nil queried with details = true
             local er = details.end_row or sr
             local ec = details.end_col or (sc + 1)
             local hlGroup = details.hl_group
@@ -35,14 +36,12 @@ function M.getHighlightsAndInlayByRange(bufnr, startRange, endRange, namespaces)
                 hlGroup = hlGroup or 'Normal'
             end
             if hlGroup then
-                if er > endRow then
+                if er > endRow or er == endRow and ec > endCol then
                     er, ec = endRow, endCol
-                elseif er == endRow and ec > endCol then
-                    er = endCol
                 end
                 table.insert(hlRes, {sr, sc, er, ec, hlGroup, priority, conceal})
             end
-            if virtTextPos == 'inline' then
+            if details.virt_text_pos == 'inline' then
                 table.insert(inlayRes, {sr, sc, details.virt_text, priority})
             end
         end

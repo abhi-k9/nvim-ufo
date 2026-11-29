@@ -119,24 +119,27 @@ function M.inspectBuf(bufnr)
     local msg = {}
     table.insert(msg, 'Buffer: ' .. bufnr)
     local winid = utils.getWinByBuf(bufnr)
-    if utils.isDiffOrMarkerFold(winid) then
+    local visible = utils.isWinValid(winid)
+    if visible and utils.isDiffOrMarkerFold(winid) then
         table.insert(msg, 'Fold method: ' .. vim.wo[winid].foldmethod)
         return msg
     end
     table.insert(msg, 'Fold Status: ' .. fb.status)
-    local main = fb.providers[1]
-    table.insert(msg, 'Main provider: ' .. (type(main) == 'function' and 'external' or main))
-    if fb.providers[2] then
-        table.insert(msg, 'Fallback provider: ' .. fb.providers[2])
+    local providers = fb.providers or {}
+    for i, label in ipairs({'Main provider: ', 'Fallback provider: '}) do
+        local p = providers[i]
+        if p or i == 1 then
+            table.insert(msg, label .. (type(p) == 'function' and 'external' or p or 'nil'))
+        end
     end
     table.insert(msg, 'Selected provider: ' .. (fb.selectedProvider or 'nil'))
     local curKind
     local curStartLine, curEndLine = -1, -1
     local kindSet = {}
-    local lnum = api.nvim_win_get_cursor(winid)[1]
+    local lnum = visible and api.nvim_win_get_cursor(winid)[1]
     for _, range in ipairs(fb.foldRanges) do
         local sl, el = range.startLine, range.endLine
-        if curStartLine < sl and sl < lnum and lnum <= el + 1 then
+        if lnum and curStartLine < sl and sl < lnum and lnum <= el + 1 then
             curStartLine, curEndLine = sl, el
             curKind = range.kind
         end

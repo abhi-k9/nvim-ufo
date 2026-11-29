@@ -21,6 +21,7 @@ local updateFoldDebounced
 ---@param bufnr number
 ---@return Promise
 local function tryUpdateFold(bufnr)
+    local fb = manager:get(bufnr)
     return async(function()
         local winid = utils.getWinByBuf(bufnr)
         if not utils.isWinValid(winid) then
@@ -28,7 +29,7 @@ local function tryUpdateFold(bufnr)
         end
         -- some plugins may change foldmethod to diff
         await(utils.wait(50))
-        if not utils.isWinValid(winid) or utils.isDiffOrMarkerFold(winid) then
+        if manager:get(bufnr) ~= fb or not utils.isWinValid(winid) or utils.isDiffOrMarkerFold(winid) then
             return
         end
         await(Fold.update(bufnr))
@@ -53,7 +54,7 @@ end
 function Fold.update(bufnr)
     bufnr = bufnr or api.nvim_get_current_buf()
     local fb = manager:get(bufnr)
-    if not fb then
+    if not fb or fb.status == 'stop' then
         return promise.resolve()
     end
     if manager:isFoldMethodsDisabled(fb) then
@@ -63,47 +64,41 @@ function Fold.update(bufnr)
         return promise.resolve()
     end
     if fb.status == 'pending' and manager:applyFoldRanges(bufnr) ~= -1 then
+        fb.status = 'start'
         return promise.resolve()
     end
 
     local changedtick, ft, bt = fb:changedtick(), fb:filetype(), fb:buftype()
-    fb:acquireRequest()
+    local request = {}
+    fb.currentRequest = request
 
-    local function dispose(resolved)
-        ---@diagnostic disable-next-line: redefined-local
-        local fb = manager:get(bufnr)
-        if not fb then
+    local function finishRequest(resolved)
+        if fb.currentRequest ~= request or manager:get(bufnr) ~= fb then
             return false
         end
-        fb:releaseRequest()
-        local ok = ft == fb:filetype() and bt == fb:buftype()
-        if ok then
-            if resolved then
-                ok = changedtick == fb:changedtick()
-            end
-        end
-        local requested = fb:requested()
-        if not ok and not requested then
+        fb.currentRequest = nil
+        if ft ~= fb:filetype() or bt ~= fb:buftype() or resolved and changedtick ~= fb:changedtick() then
             log.debug('update fold again for bufnr:', bufnr)
             updateFoldDebounced(bufnr)
+            return false
         end
-        return ok and not requested
+        return true
     end
 
     log.info('providers:', fb.providers)
     return provider:requestFoldingRange(fb.providers, bufnr):thenCall(function(res)
-        if not dispose(true) then
+        if not finishRequest(true) then
             return
         end
         local selected, ranges = res[1], res[2]
         fb.selectedProvider = type(selected) == 'string' and selected or 'external'
         log.info('selected provider:', fb.selectedProvider)
-        if not ranges or #ranges == 0 or not utils.isBufLoaded(bufnr) then
+        if not ranges or (#ranges == 0 and #fb.foldRanges == 0) or not utils.isBufLoaded(bufnr) then
             return
         end
         fb.status = manager:applyFoldRanges(bufnr, ranges) == -1 and 'pending' or 'start'
     end, function(err)
-        if not dispose(false) then
+        if not finishRequest(false) then
             return
         end
         return promise.reject(err)
@@ -140,6 +135,9 @@ function Fold.setStatus(bufnr, status)
     if fb then
         old = fb.status
         fb.status = status
+        if status == 'stop' then
+            fb.currentRequest = nil
+        end
     end
     return old
 end

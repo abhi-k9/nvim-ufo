@@ -1,0 +1,181 @@
+-- Run in headless Neovim with this plugin and promise-async on runtimepath:
+-- nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=/path/to/promise-async' -c 'luafile tests/folding.lua'
+local api = vim.api
+local ufo = require('ufo')
+local promise = require('promise')
+local requests = {}
+local function provider()
+    return promise(function(resolve)
+        table.insert(requests, resolve)
+    end)
+end
+
+local function settle(p)
+    local done, failure
+    p:thenCall(function()
+        done = true
+    end, function(err)
+        done, failure = true, err
+    end)
+    assert(vim.wait(2000, function() return done end), 'promise still pending')
+    assert(not failure, tostring(failure))
+end
+
+local function checkFallback(bufnr, ranges)
+    local providers = require('ufo.provider')
+    local client = {request = function() return false end}
+    local function main()
+        return require('ufo.provider.lsp.nvim').request(client, 'textDocument/foldingRange', {}, bufnr)
+    end
+    local function fallback()
+        return promise.resolve(ranges)
+    end
+    settle(providers:requestFoldingRange({main, fallback}, bufnr):thenCall(function(result)
+        assert(result[1] == fallback and result[2] == ranges, 'asynchronous fallback lost its ranges')
+    end))
+
+    local function failingFallback()
+        return promise.reject('fallback failed')
+    end
+    settle(providers:requestFoldingRange({main, failingFallback}, bufnr):thenCall(function()
+        error('fallback rejection was swallowed')
+    end, function(err)
+        assert(err == 'fallback failed', tostring(err))
+    end))
+end
+
+local function checkRendering()
+    local buf = api.nvim_create_buf(false, true)
+    local ns = api.nvim_create_namespace('ufo_test_rendering')
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'xy', ''})
+    api.nvim_buf_set_extmark(buf, ns, 0, 0, {end_row = 0, end_col = 2, hl_group = 'Comment'})
+    local extmark = require('ufo.render.extmark')
+    local marks = extmark.getHighlightsAndInlayByRange(buf, {0, 0}, {0, 1}, {ns})
+    assert(marks[1][3] == 0 and marks[1][4] == 1, 'highlight was clipped to the wrong row or column')
+    if vim.fn.has('nvim-0.10') == 1 then
+        for col, label in ipairs({'A', 'B', 'C'}) do
+            api.nvim_buf_set_extmark(buf, ns, 0, col - 1, {virt_text_pos = 'inline', virt_text = {{label}}})
+        end
+        api.nvim_buf_set_extmark(buf, ns, 1, 0, {virt_text_pos = 'inline', virt_text = {{'D'}}})
+        local function renderedText(lnum, text)
+            local chunks = require('ufo.render').captureVirtText(buf, text, lnum, false, {ns}, 0)
+            local parts = {}
+            for _, chunk in ipairs(chunks) do
+                table.insert(parts, chunk[1])
+            end
+            return table.concat(parts)
+        end
+        assert(renderedText(1, 'xy') == 'AxByC', 'inline hints were lost or misplaced')
+        assert(renderedText(2, '') == 'D', 'inline hint was lost on an empty line')
+    end
+    api.nvim_buf_delete(buf, {force = true})
+end
+
+local function run()
+    local bufnr = api.nvim_get_current_buf()
+    api.nvim_buf_set_lines(bufnr, 0, -1, true, {'one', 'two', 'three', 'four'})
+    vim.bo.filetype = 'c'
+    vim.wo.foldlevel = 99
+    ufo.setup({
+        provider_selector = function() return {provider, provider} end,
+        close_fold_kinds_for_ft = {default = {'comment'}},
+        close_fold_current_line_for_ft = {default = true, c = false},
+    })
+    local fold = require('ufo.fold')
+    local fb = fold.get(bufnr)
+    local older = {{startLine = 0, endLine = 3}}
+    local newer = {{startLine = 1, endLine = 3, kind = 'comment'}}
+    api.nvim_win_set_cursor(0, {3, 0})
+
+    local inspect = require('ufo.main').inspectBuf
+    assert(inspect(bufnr), 'inspection failed before provider selection')
+    assert(fb:syntax() == '', 'empty syntax option was lost')
+    local prompt = api.nvim_create_buf(false, true)
+    vim.bo[prompt].buftype = 'prompt'
+    ufo.attach(prompt)
+    assert(not ufo.hasAttached(prompt), 'attached to prompt buffer')
+    api.nvim_buf_delete(prompt, {force = true})
+
+    -- Finish the attach request, then deliver two updates in reverse order.
+    assert(vim.wait(2000, function() return #requests == 1 end))
+    requests[1](nil)
+    assert(vim.wait(2000, function() return fb.selectedProvider == 'external' end))
+    assert(vim.tbl_contains(inspect(bufnr), 'Fallback provider: external'))
+    checkFallback(bufnr, newer)
+    checkRendering()
+    local previous = fold.update(bufnr)
+    local update = fold.update(bufnr)
+    requests[#requests](newer)
+    settle(update)
+    assert(fb.foldRanges == newer, 'latest response was held behind an older request')
+    assert(vim.fn.foldlevel(3) == 1 and vim.fn.foldclosed(3) == -1, 'filetype override lost')
+    requests[#requests - 1](older)
+    settle(previous)
+    assert(fb.foldRanges == newer, 'older response replaced newer folds')
+
+    update = fold.update(bufnr)
+    local countBeforeEdit = #requests
+    api.nvim_buf_set_lines(bufnr, 0, 1, true, {'edited'})
+    requests[#requests](older)
+    settle(update)
+    assert(fb.foldRanges == newer, 'applied ranges from before the edit')
+    assert(vim.wait(2000, function() return #requests > countBeforeEdit end), 'edit was never retried')
+    requests[#requests](newer)
+
+    update = fold.update(bufnr)
+    ufo.disableFold(bufnr)
+    requests[#requests](older)
+    local stoppedCount = #requests
+    settle(update)
+    settle(fold.update(bufnr))
+    assert(#requests == stoppedCount and fb.status == 'stop' and fb.foldRanges == newer)
+
+    ufo.enableFold(bufnr)
+    requests[#requests](nil)
+    previous = fold.update(bufnr)
+    local detached = requests[#requests]
+    ufo.detach(bufnr)
+    ufo.attach(bufnr)
+    assert(vim.wait(2000, function() return requests[#requests] ~= detached end))
+    local replacement = fold.get(bufnr)
+    requests[#requests](newer)
+    assert(vim.wait(2000, function() return replacement.foldRanges == newer end))
+    detached(older)
+    settle(previous)
+    assert(replacement.foldRanges == newer and fb.foldRanges ~= older)
+
+    -- A successful empty response removes existing open provider folds.
+    update = fold.update(bufnr)
+    requests[#requests]({})
+    settle(update)
+    assert(#replacement.foldRanges == 0 and vim.fn.foldlevel(3) == 0)
+
+    vim.wo.foldenable = false
+    update = fold.update(bufnr)
+    requests[#requests](older)
+    settle(update)
+    assert(replacement.status == 'pending')
+    local count = #requests
+    vim.wo.foldenable = true
+    settle(fold.update(bufnr))
+    assert(replacement.status == 'start' and #requests == count and vim.fn.foldlevel(2) == 1)
+    vim.cmd('hide enew')
+    assert(vim.tbl_contains(inspect(bufnr), 'Fold Status: start'), 'could not inspect a hidden buffer')
+    api.nvim_set_current_buf(bufnr)
+
+    -- Both providers remove their last buffer and unsubscribe during BufDetach.
+    ufo.getFolds(bufnr, 'indent')
+    ufo.getFolds(bufnr, 'marker')
+    ufo.detach(bufnr)
+    assert(not require('ufo.provider.indent'):getBuffer(bufnr))
+    assert(not require('ufo.provider.marker'):getBuffer(bufnr))
+    ufo.disable()
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+    io.stderr:write(err, '\n')
+    vim.cmd('cquit 1')
+end
+print('Folding regression checks passed')
+vim.cmd('qa!')

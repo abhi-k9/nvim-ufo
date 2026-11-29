@@ -31,10 +31,11 @@ function Buffer:dispose()
     self.attached = false
     self.bt = nil
     self.ft = nil
+    self._syntax = nil
 end
 
 function Buffer:attach()
-    local bt = self:buftype()
+    local bt = vim.bo[self.bufnr].buftype
     if bt == 'terminal' or bt == 'prompt' then
         return false
     end
@@ -63,11 +64,15 @@ function Buffer:attach()
             self._changedtick = changedtick
         end,
         on_detach = function(name, bufnr)
-            event:emit('BufDetach', bufnr)
+            if self.attached then
+                event:emit('BufDetach', bufnr)
+            end
         end,
         on_reload = function(name, bufnr)
-            self:reload()
-            event:emit('BufReload', bufnr)
+            if self.attached then
+                self:reload()
+                event:emit('BufReload', bufnr)
+            end
         end
     })
     ---@diagnostic enable: redefined-local, unused-local
@@ -205,7 +210,7 @@ function Buffer:buftype()
 end
 
 function Buffer:syntax()
-    if self.attached and not self.syntax then
+    if self.attached and not self._syntax then
         self._syntax = vim.bo[self.bufnr].syntax
     end
     return self._syntax
