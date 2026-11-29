@@ -25,31 +25,28 @@ end
 ---@param bufnr number
 ---@return Promise
 function Provider:requestFoldingRange(providers, bufnr)
-    local main, fallback = providers[1], providers[2]
 
     local s
     if log.isEnabled('debug') then
         s = uv.hrtime()
     end
-    local p = promise(function(resolve)
-        local mainFunc = self:getFunction(main)
-        resolve(mainFunc(bufnr))
-    end):thenCall(function(value)
-        return {main, value}
-    end, function(reason)
-        if needFallback(reason) then
-            local fallbackFunc = self:getFunction(fallback)
-            if fallbackFunc then
-                return promise.resolve(fallbackFunc(bufnr)):thenCall(function(ranges)
-                    return {fallback, ranges}
-                end)
-            else
-                return {main, nil}
+    local function request(index)
+        local selected = providers[index]
+        return promise(function(resolve)
+            resolve(self:getFunction(selected)(bufnr))
+        end):thenCall(function(ranges)
+            return {selected, ranges}
+        end, function(reason)
+            if not needFallback(reason) then
+                return promise.reject(reason)
             end
-        else
-            return promise.reject(reason)
-        end
-    end)
+            if providers[index + 1] then
+                return request(index + 1)
+            end
+            return {selected, nil}
+        end)
+    end
+    local p = request(1)
     if log.isEnabled('debug') then
         p = p:finally(function()
             log.debug(('requestFoldingRange(%s, %d) has elapsed: %dms')

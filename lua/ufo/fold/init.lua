@@ -23,16 +23,18 @@ local updateFoldDebounced
 local function tryUpdateFold(bufnr)
     local fb = manager:get(bufnr)
     return async(function()
-        local winid = utils.getWinByBuf(bufnr)
-        if not utils.isWinValid(winid) then
-            return
-        end
-        -- some plugins may change foldmethod to diff
+        -- Give other plugins time to set window-local fold methods.
         await(utils.wait(50))
-        if manager:get(bufnr) ~= fb or not utils.isWinValid(winid) or utils.isDiffOrMarkerFold(winid) then
+        if manager:get(bufnr) ~= fb then
             return
         end
-        await(Fold.update(bufnr))
+        local winid, windows = utils.getWinByBuf(bufnr)
+        for _, id in ipairs(windows or {winid}) do
+            if utils.isWinValid(id) and not utils.isDiffOrMarkerFold(id) then
+                await(Fold.update(bufnr))
+                return
+            end
+        end
     end)
 end
 
@@ -40,15 +42,16 @@ local function setFoldText(bufnr)
     if not config.override_foldtext then
         return
     end
-    local winid = utils.getWinByBuf(bufnr)
-    if not utils.isWinValid(winid) then
-        return
+    local winid, windows = utils.getWinByBuf(bufnr)
+    for _, id in ipairs(windows or {winid}) do
+        if utils.isWinValid(id) then
+            utils.winCall(id, function()
+                cmd([[
+                    setl foldtext=v:lua.require'ufo.main'.foldtext()
+                    setl fillchars+=fold:\ ]])
+            end)
+        end
     end
-    utils.winCall(winid, function()
-        cmd([[
-            setl foldtext=v:lua.require'ufo.main'.foldtext()
-            setl fillchars+=fold:\ ]])
-    end)
 end
 
 function Fold.update(bufnr)
@@ -215,6 +218,9 @@ function Fold:initialize(ns)
             return
         end
         setFoldText(bufnr)
+        if fb.scanned and fb.status == 'start' and manager:applyFoldRanges(bufnr) ~= -1 then
+            return
+        end
         updateFoldDebounced(bufnr, true, true)
     end, self.disposables)
     event:on('BufWritePost', function(bufnr)

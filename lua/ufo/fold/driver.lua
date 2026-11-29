@@ -10,7 +10,7 @@ local function convertToFoldRanges(ranges, rowPairs)
     local minLines = vim.wo.foldminlines
     for _, r in ipairs(ranges) do
         local startLine, endLine = r.startLine, r.endLine
-        if not rowPairs[startLine] and endLine - startLine >= minLines and
+        if rowPairs[startLine] ~= endLine and endLine - startLine >= minLines and
             (lastStartLine ~= startLine or lastEndLine ~= endLine) then
             lastStartLine, lastEndLine = startLine, endLine
             table.insert(foldRanges, {startLine + 1, endLine + 1})
@@ -23,20 +23,9 @@ end
 local FoldDriver
 
 local tmpname
-local tmpFD
-
 ---@class UfoFoldDriverBase
----@field _tmpname string
----@field _tmpFD userdata
 local FoldDriverBase = {}
 FoldDriverBase.__index = FoldDriverBase
-
-function FoldDriverBase:getTmpHandle()
-    if not tmpFD then
-        tmpFD = assert(io.open(tmpname, 'r'))
-    end
-    return tmpFD
-end
 
 function FoldDriverBase:getFoldsAndClosedInfo(winid)
     local vop = vim.o.viewoptions
@@ -44,19 +33,20 @@ function FoldDriverBase:getFoldsAndClosedInfo(winid)
     if not foundFolds then
         cmd('noa set viewoptions+=folds')
     end
-    utils.winCall(winid, function()
-        cmd('mkview! ' .. tmpname)
+    local ok, err = pcall(utils.winCall, winid, function()
+        cmd('mkview! ' .. fn.fnameescape(tmpname))
     end)
     if not foundFolds then
         cmd('noa set viewoptions=' .. vop)
     end
-    local fd = self:getTmpHandle()
-    fd:seek('set')
+    if not ok then
+        error(err)
+    end
     local pairs = {}
     local closed = {}
     local lastLine
     local flag = 0
-    for line in fd:lines() do
+    for line in io.lines(tmpname) do
         if flag == 1 then
             local s, e = line:match('(%d+),(%d+)fold$')
             if s then

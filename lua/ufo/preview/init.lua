@@ -69,11 +69,12 @@ function Preview:trace(bufnr)
         fWrow = fLnum - floatwin.topline
         col = floatCursor[2]
     end
-    local cursor = api.nvim_win_get_cursor(self.winid)
+    local lnum = self.foldedLnum + fLnum - 1
     api.nvim_set_current_win(self.winid)
-    local lnum = utils.foldClosed(0, cursor[1]) + fLnum - 1
     local lineSize = fWrow + wrow
     cmd('norm! m`zO')
+    api.nvim_win_set_cursor(self.winid, {lnum, 0})
+    cmd('norm! zv')
     fb:syncFoldedLines(self.winid)
     if bufnr == self.bufnr then
         local s
@@ -119,7 +120,7 @@ end
 function Preview:toggleCursor()
     local bufnr = api.nvim_get_current_buf()
     local floatBufnr = floatwin:getBufnr()
-    if self.bufnr == bufnr and self.lnum - self.foldedLnum > 0 then
+    if self.bufnr == bufnr and self.lnum > self.foldedLnum and self.lnum <= self.foldedEndLnum then
         self.cursorSignId = fn.sign_place(self.cursorSignId or 0, 'UfoPreview',
             self.cursorSignName, floatBufnr, {lnum = self.lnum - self.foldedLnum + 1, priority = 1})
     elseif self.cursorSignId then
@@ -144,6 +145,8 @@ local function onBufRemap(bufnr, str)
         self:trace(bufnr)
     elseif str == 'close' then
         self:close()
+    elseif str == 'parentFold' or str == 'childFold' then
+        self:navigateFold(str == 'parentFold')
     elseif str == 'jumpTop' then
         self:jumpView(false)
     elseif str == 'jumpBot' then
@@ -194,6 +197,7 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     self.lnum = view.lnum
     self.col = view.col
     self.topline = view.topline
+    self.sourceFoldLnum = foldedLnum
     self.foldedLnum = foldedLnum
     self.foldedEndLnum = foldedEndLnum
     self.isAbove = isAbove
@@ -210,6 +214,8 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
         self.lnum = nil
         self.col = nil
         self.topline = nil
+        self.renderToken = nil
+        self.sourceFoldLnum = nil
         self.foldedLnum = nil
         self.foldedEndLnum = nil
         self.isAbove = nil
@@ -223,11 +229,11 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
             end
             pcall(api.nvim_buf_call, floatBufnr, function()
                 cmd('setl iskeyword<')
-                cmd('setl topstop<')
+                cmd('setl tabstop<')
                 cmd('setl shiftwidth<')
             end)
             pcall(api.nvim_buf_call, winbarBufnr, function()
-                cmd('setl topstop<')
+                cmd('setl tabstop<')
                 cmd('setl shiftwidth<')
             end)
         end
@@ -235,6 +241,8 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     table.insert(disposables, keymap:attach(bufnr, floatBufnr, self.ns, self.keyMessages, {
         trace = self.keyMessages.trace,
         switch = self.keyMessages.switch,
+        parentFold = self.keyMessages.parentFold,
+        childFold = self.keyMessages.childFold,
         close = self.keyMessages.close,
         ['2click'] = '<2-LeftMouse>'
     }))
@@ -273,29 +281,115 @@ function Preview:peekFoldedLinesUnderCursor(enter, nextLineIncluded)
     end
     local oLnum, oCol = unpack(api.nvim_win_get_cursor(0))
     local lnum = utils.foldClosed(0, oLnum)
-    local fl = fb.foldedLines[lnum]
-    if lnum == -1 or not fl then
+    if lnum == -1 then
         return
     end
     local winid = api.nvim_get_current_win()
     local endLnum = utils.foldClosedEnd(0, lnum)
-    local kind = fb:lineKind(winid, lnum)
-    local isAbove = kind == 'comment'
-    if not isAbove and nextLineIncluded ~= false then
-        endLnum = fb:lineCount() == endLnum and endLnum or (endLnum + 1)
-    end
-    self:attach(bufnr, winid, lnum, endLnum, isAbove)
-    floatwin.virtText = fl.virtText
-    local text = fb:lines(lnum, endLnum)
-    self:display(enter, function()
-        floatwin:setContent(text)
-        api.nvim_win_set_cursor(floatwin.winid, {oLnum - lnum + 1, oCol})
-        if oLnum > lnum then
-            floatwin:call(utils.zz)
+    self:attach(bufnr, winid, lnum, endLnum, fb:lineKind(winid, lnum) == 'comment')
+    self.includeNextLine = nextLineIncluded ~= false
+    return self:showRange(fb, lnum, endLnum, oLnum, oCol, enter)
+end
+
+local function contains(outer, inner)
+    return outer.startLine <= inner.startLine and outer.endLine >= inner.endLine
+        and (outer.startLine < inner.startLine or outer.endLine > inner.endLine)
+end
+
+local function ancestors(ranges, selected)
+    local result = {}
+    for _, range in ipairs(ranges) do
+        if contains(range, selected) then
+            table.insert(result, range)
         end
-        floatwin:refreshTopline()
+    end
+    table.sort(result, function(a, b)
+        return a.startLine < b.startLine or a.startLine == b.startLine and a.endLine > b.endLine
     end)
+    local path = {}
+    for _, range in ipairs(result) do
+        if #path == 0 or contains(path[#path], range) then
+            table.insert(path, range)
+        end
+    end
+    return path
+end
+
+function Preview:navigateFold(parent)
+    if not self.validate() then
+        return
+    end
+    local fb = fold.get(self.bufnr)
+    if not fb or fb:changedtick() ~= self.sourceTick then
+        self.close()
+        return
+    end
+    local selected = {startLine = self.foldedLnum - 1, endLine = self.rangeEnd - 1}
+    local cursor = api.nvim_win_get_cursor(floatwin.winid)
+    local row = selected.startLine + cursor[1] - 1
+    local target
+    if parent then
+        local path = ancestors(fb.foldRanges, selected)
+        target = path[#path]
+    else
+        -- Prefer the direct child containing the preview cursor, then the next child.
+        for _, r in ipairs(fb.foldRanges) do
+            if contains(selected, r) and r.endLine >= row then
+                if not target or r.startLine < target.startLine
+                    or r.startLine == target.startLine and r.endLine > target.endLine then
+                    target = r
+                end
+            end
+        end
+    end
+    if target then
+        local first, last = target.startLine + 1, target.endLine + 1
+        self:showRange(fb, first, last, math.max(first, math.min(last, row + 1)), cursor[2])
+    end
+end
+
+function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
+    local bufnr, winid = self.bufnr, self.winid
+    local endLnum = rangeEnd
+    if self.includeNextLine and not self.isAbove then
+        endLnum = math.min(fb:lineCount(), endLnum + 1)
+    end
+    self.foldedLnum, self.foldedEndLnum, self.rangeEnd = lnum, endLnum, rangeEnd
+    self.sourceTick = fb:changedtick()
+    local token = {}
+    self.renderToken = token
+    local path = ancestors(fb.foldRanges, {startLine = lnum - 1, endLine = rangeEnd - 1})
+    local labels = {}
+    for _, r in ipairs(path) do
+        table.insert(labels, vim.trim(fb:lines(r.startLine + 1)[1]))
+    end
+    local text = fb:lines(lnum, endLnum)
+    table.insert(labels, vim.trim(text[1]))
+    floatwin.breadcrumb = table.concat(labels, ' › ')
+    local fl = fb.foldedLines[lnum]
+    floatwin.virtText = fl and fl.virtText or {{text[1], 'UfoPreviewWinBar'}}
+    api.nvim_buf_clear_namespace(floatwin:getBufnr(), self.ns, 0, -1)
+    if floatwin:validate() then
+        fn.clearmatches(floatwin.winid)
+    end
+    utils.winCall(winid, function()
+        self:display(false, function()
+            floatwin:setContent(text)
+            api.nvim_win_set_cursor(floatwin.winid, {oLnum - lnum + 1, oCol})
+            if oLnum > lnum then
+                floatwin:call(utils.zz)
+            end
+            floatwin:refreshTopline()
+        end)
+    end)
+    if enter then
+        api.nvim_set_current_win(floatwin.winid)
+        vim.wo.cursorline = true
+    end
     self:toggleCursor()
+    if vim.fn.has('nvim-0.9') == 0 or floatwin.config.border == 'none' then
+        api.nvim_echo({{floatwin.breadcrumb}}, false, {})
+    end
 
     local floatBufnr = floatwin:getBufnr()
 
@@ -314,19 +408,14 @@ function Preview:peekFoldedLinesUnderCursor(enter, nextLineIncluded)
         -- use an event like `CursorMoved` to fire is better
         async(function()
             local function renderSpan(s, e)
-                local i = s + span
-                while i < endLnum do
-                    if not self.validate() then
-                        return
+                while s <= e and self.renderToken == token and self.validate() do
+                    local last = math.min(s + span - 1, e)
+                    doHighlight(s, last)
+                    s = last + 1
+                    if s <= e then
+                        await(utils.wait(30))
                     end
-                    doHighlight(i - span + 1, i)
-                    await(utils.wait(30))
-                    i = i + span
                 end
-                if not self.validate() then
-                    return
-                end
-                doHighlight(i - span + 1, e)
             end
 
             if lower > lnum then
@@ -370,7 +459,7 @@ function Preview:afterKey()
         if self.lnum ~= view.lnum or
             self.col ~= view.col then
             self.close()
-        elseif self.foldedLnum ~= utils.foldClosed(self.winid, self.foldedLnum) then
+        elseif self.sourceFoldLnum ~= utils.foldClosed(self.winid, self.sourceFoldLnum) then
             self.close()
         elseif self.topline ~= view.topline then
             if floatwin:validate() then
@@ -403,6 +492,7 @@ function Preview:initialize(namespace)
 end
 
 function Preview:dispose()
+    self:detach()
     disposable.disposeAll(self.disposables)
     self.disposables = {}
 end

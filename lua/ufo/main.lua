@@ -25,6 +25,25 @@ local function createEvents()
             event:emit(ev.event, ev.buf)
         end
     })
+    for _, name in ipairs({'LspAttach', 'LspDetach'}) do
+        if vim.fn.exists('##' .. name) == 1 then
+            api.nvim_create_autocmd(name, {
+                group = gid,
+                callback = function(ev)
+                    local fb = fold.get(ev.buf)
+                    if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
+                        -- LspDetach fires before the client is removed from the buffer.
+                        vim.schedule(function()
+                            if fold.get(ev.buf) == fb then
+                                fb.version = -1
+                                fold.update(ev.buf)
+                            end
+                        end)
+                    end
+                end
+            })
+        end
+    end
     api.nvim_create_autocmd('WinClosed', {
         group = gid,
         callback = function(ev)
@@ -126,11 +145,10 @@ function M.inspectBuf(bufnr)
     end
     table.insert(msg, 'Fold Status: ' .. fb.status)
     local providers = fb.providers or {}
-    for i, label in ipairs({'Main provider: ', 'Fallback provider: '}) do
+    for i = 1, math.max(1, #providers) do
         local p = providers[i]
-        if p or i == 1 then
-            table.insert(msg, label .. (type(p) == 'function' and 'external' or p or 'nil'))
-        end
+        local label = i == 1 and 'Main provider: ' or 'Fallback provider: '
+        table.insert(msg, label .. (type(p) == 'function' and 'external' or p or 'nil'))
     end
     table.insert(msg, 'Selected provider: ' .. (fb.selectedProvider or 'nil'))
     local curKind

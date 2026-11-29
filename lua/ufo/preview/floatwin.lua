@@ -19,6 +19,7 @@ local utils = require('ufo.utils')
 ---@field lineCount number
 ---@field showScrollBar boolean
 ---@field topline number
+---@field breadcrumb? string
 ---@field virtText UfoExtmarkVirtTextChunk[]
 local FloatWin = {}
 
@@ -106,6 +107,7 @@ function FloatWin:build(winid, height, border, isAbove)
     local anchor = isAbove and 'SW' or 'NW'
     return {
         border = self.border,
+        title = fn.has('nvim-0.9') == 1 and border ~= defaultBorder.none and self.breadcrumb or nil,
         relative = 'cursor',
         focusable = true,
         width = self.width,
@@ -124,6 +126,7 @@ end
 
 function FloatWin.getConfig()
     local config = api.nvim_win_get_config(FloatWin.winid)
+    config.title, config.title_pos = nil, nil
     local row, col = config.row, config.col
     -- row and col are a table value converted from the floating-point
     if type(row) == 'table' then

@@ -101,26 +101,17 @@ function FoldBufferManager:parseBufferProviders(fb, selector)
     if not utils.isBufLoaded(fb.bufnr) then
         return
     end
-    if not selector then
-        fb.providers = {'lsp', 'indent'}
-        return
+    local providers = selector
+    if type(selector) == 'function' then
+        providers = selector(fb.bufnr, fb:filetype(), fb:buftype())
     end
     local res
-    local providers = selector(fb.bufnr, fb:filetype(), fb:buftype())
-    local t = type(providers)
-    if t == 'nil' then
+    if providers == nil then
         res = {'lsp', 'indent'}
-    elseif t == 'string' or t == 'function' then
+    elseif type(providers) == 'table' then
+        res = vim.list_slice(providers)
+    elseif type(providers) == 'string' or type(providers) == 'function' then
         res = {providers}
-    elseif t == 'table' then
-        res = {}
-        for _, m in ipairs(providers) do
-            if #res == 2 then
-                error('Return value of `provider_selector` only supports {`main`, `fallback`} ' ..
-                    [[combo, don't add providers more than two into return table.]])
-            end
-            table.insert(res, m)
-        end
     else
         res = {''}
     end
@@ -131,11 +122,27 @@ function FoldBufferManager:isFoldMethodsDisabled(fb)
     if not fb.providers then
         self:parseBufferProviders(fb, self.providerSelector)
     end
-    return not fb.providers or fb.providers[1] == ''
+    return not fb.providers or not fb.providers[1] or fb.providers[1] == ''
 end
 
 function FoldBufferManager:getRowPairs(winid)
     local rowPairs = {}
+    -- Neovim omits manual fold commands from :mkview for unnamed buffers.
+    if api.nvim_buf_get_name(api.nvim_win_get_buf(winid)) == '' then
+        utils.winCall(winid, function()
+            local lnum, last = 1, vim.fn.line('$')
+            while lnum <= last do
+                local finish = vim.fn.foldclosedend(lnum)
+                if finish >= lnum then
+                    rowPairs[lnum - 1] = finish - 1
+                    lnum = finish + 1
+                else
+                    lnum = lnum + 1
+                end
+            end
+        end)
+        return rowPairs
+    end
     local pairs, closed = driver:getFoldsAndClosedInfo(winid)
     for _, lnum in ipairs(closed) do
         local endLnum = pairs[lnum]
@@ -162,19 +169,44 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
         return -1
     end
     local winid, windows = utils.getWinByBuf(bufnr)
-    if winid == -1 or not utils.isWinValid(winid) then
-        return -1
-    elseif not vim.wo[winid].foldenable or utils.isDiffOrMarkerFold(winid) then
-        return -1
-    elseif vim.fn.getcmdwintype() ~= "" then
-        return -1
-    elseif utils.mode() ~= 'n' then
+    if winid == -1 or vim.fn.getcmdwintype() ~= '' or utils.mode() ~= 'n' then
         return -1
     end
+    local applied = -1
+    local firstApply = not fb.scanned
+    for _, id in ipairs(windows or {winid}) do
+        if utils.isWinValid(id) and vim.wo[id].foldenable and not utils.isDiffOrMarkerFold(id) then
+            self:applyToWindow(fb, id, manual, windows ~= nil, firstApply)
+            if applied == -1 or id == winid then
+                applied = id
+            end
+        end
+    end
+    if applied ~= -1 then
+        fb.scanned = true
+        fb.soloWindow = not windows and applied or nil
+    end
+    return applied
+end
+
+function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply)
     local rowPairs = {}
-    local isFirstApply = not fb.scanned
-    if not manual and not fb.scanned or windows then
+    -- Extmarks belong to the buffer. Read the native window state while splits
+    -- share it, and once more when returning to a single window.
+    if (shared or fb.soloWindow ~= winid) and not (isFirstApply and manual and not shared) then
         rowPairs = self:getRowPairs(winid)
+    else
+        local ok, ranges = pcall(fb.getRangesFromExtmarks, fb)
+        if ok then
+            for _, range in ipairs(ranges) do
+                rowPairs[range[1]] = range[2]
+            end
+        else
+            fb:resetFoldedLines(true)
+            rowPairs = self:getRowPairs(winid)
+        end
+    end
+    if isFirstApply and not manual then
         local ft = fb:filetype()
         local kinds = self.closeKindsMap[ft] or self.closeKindsMap.default
         local closeCurrentLineFolds = self.closeCurrentLineFoldsMap[ft]
@@ -190,22 +222,13 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
                 end
             end
         end
-        for startLine, endLine in pairs(rowPairs) do
-            fb:closeFold(startLine + 1, endLine + 1)
-        end
-        fb.scanned = true
-    else
-        local ok, res = pcall(function()
-            for _, range in ipairs(fb:getRangesFromExtmarks()) do
-                local row, endRow = range[1], range[2]
-                rowPairs[row] = endRow
-            end
-        end)
-        if not ok then
-            log.info(res)
+    end
+    if not shared then
+        if fb.soloWindow ~= winid then
             fb:resetFoldedLines(true)
-            rowPairs = self:getRowPairs(winid)
-            for startLine, endLine in pairs(rowPairs) do
+        end
+        for startLine, endLine in pairs(rowPairs) do
+            if not fb:lineIsClosed(startLine + 1) then
                 fb:closeFold(startLine + 1, endLine + 1)
             end
         end
@@ -224,7 +247,6 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
         view.topline, view.topfill = utils.evaluateTopline(winid, view.lnum, wrow)
         utils.restView(winid, view)
     end
-    return winid
 end
 
 return FoldBufferManager
