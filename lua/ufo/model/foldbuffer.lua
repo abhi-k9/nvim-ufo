@@ -17,6 +17,9 @@ local render = require('ufo.render')
 ---@field foldedLines table<number, UfoFoldedLine|boolean> A list of UfoFoldedLine or boolean
 ---@field foldedLineCount number
 ---@field providers table
+---@field windowRanges table<number, UfoFoldingRange[]>
+---@field appliedRanges? UfoFoldingRange[]
+---@field soloWindow? number
 ---@field scanned boolean
 ---@field selectedProvider string
 local FoldBuffer = setmetatable({}, buffer)
@@ -74,6 +77,9 @@ function FoldBuffer:reset(clear)
     self.currentRequest = nil
     self.foldRanges = {}
     self:resetFoldedLines(clear)
+    self.windowRanges = {}
+    self.appliedRanges = nil
+    self.soloWindow = nil
     self.scanned = false
 end
 

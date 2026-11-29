@@ -1,16 +1,20 @@
 local cmd = vim.cmd
-local fn = vim.fn
 
 local utils = require('ufo.utils')
 
-local function convertToFoldRanges(ranges, rowPairs)
+local function convertToFoldRanges(ranges, closed)
+    local closedEnds = {}
+    for _, r in ipairs(closed) do
+        closedEnds[r[1]] = closedEnds[r[1]] or {}
+        closedEnds[r[1]][r[2]] = true
+    end
     -- just check the last range only to filter out same ranges
     local lastStartLine, lastEndLine
     local foldRanges = {}
     local minLines = vim.wo.foldminlines
     for _, r in ipairs(ranges) do
         local startLine, endLine = r.startLine, r.endLine
-        if not rowPairs[startLine] and endLine - startLine >= minLines and
+        if not (closedEnds[startLine] and closedEnds[startLine][endLine]) and endLine - startLine >= minLines and
             (lastStartLine ~= startLine or lastEndLine ~= endLine) then
             lastStartLine, lastEndLine = startLine, endLine
             table.insert(foldRanges, {startLine + 1, endLine + 1})
@@ -22,65 +26,48 @@ end
 ---@type UfoFoldDriverNonFFI|UfoFoldDriverFFI
 local FoldDriver
 
-local tmpname
-local tmpFD
-
 ---@class UfoFoldDriverBase
----@field _tmpname string
----@field _tmpFD userdata
 local FoldDriverBase = {}
 FoldDriverBase.__index = FoldDriverBase
 
-function FoldDriverBase:getTmpHandle()
-    if not tmpFD then
-        tmpFD = assert(io.open(tmpname, 'r'))
+-- Read window-local state immediately before rebuilding the folds. Opening each
+-- closed level reveals nested folds, including levels that share a header.
+function FoldDriverBase:takeClosedRanges()
+    local closed = {}
+    if vim.wo.foldmethod ~= 'manual' then
+        return closed
     end
-    return tmpFD
+    vim.api.nvim_win_set_cursor(0, {1, 0})
+    local line = 1
+    while true do
+        while vim.fn.foldclosed(line) == line do
+            table.insert(closed, {line - 1, vim.fn.foldclosedend(line) - 1})
+            cmd(('silent keepjumps %dfoldopen'):format(line))
+        end
+        cmd('silent keepjumps normal! zj')
+        local nextLine = vim.api.nvim_win_get_cursor(0)[1]
+        if nextLine <= line then
+            break
+        end
+        line = nextLine
+    end
+    return closed
 end
 
-function FoldDriverBase:getFoldsAndClosedInfo(winid)
-    local vop = vim.o.viewoptions
-    local foundFolds = vop:find('folds', 1, true) ~= nil
-    if not foundFolds then
-        cmd('noa set viewoptions+=folds')
+local function closedFoldRanges(closed)
+    local ranges = {}
+    for _, r in ipairs(closed) do
+        table.insert(ranges, {r[1] + 1, r[2] + 1})
     end
-    utils.winCall(winid, function()
-        cmd('mkview! ' .. tmpname)
+    table.sort(ranges, function(a, b)
+        return a[1] == b[1] and a[2] < b[2] or a[1] > b[1]
     end)
-    if not foundFolds then
-        cmd('noa set viewoptions=' .. vop)
-    end
-    local fd = self:getTmpHandle()
-    fd:seek('set')
-    local pairs = {}
-    local closed = {}
-    local lastLine
-    local flag = 0
-    for line in fd:lines() do
-        if flag == 1 then
-            local s, e = line:match('(%d+),(%d+)fold$')
-            if s then
-                s, e = tonumber(s), tonumber(e)
-                ---@diagnostic disable-next-line: need-check-nil
-                pairs[s] = e
-            else
-                flag = 2
-            end
-        elseif flag == 2 then
-            if line:match('! zc$') then
-                local s = tonumber(lastLine)
-                if s then
-                    table.insert(closed, s)
-                end
-            end
-        else
-            if flag == 0 and line:match('! zE$') then
-                flag = 1
-            end
+    for i = #ranges, 2, -1 do
+        if ranges[i][1] == ranges[i - 1][1] and ranges[i][2] == ranges[i - 1][2] then
+            table.remove(ranges, i)
         end
-        lastLine = line
     end
-    return pairs, closed
+    return ranges
 end
 
 ---@class UfoFoldDriverFFI:UfoFoldDriverBase
@@ -98,21 +85,18 @@ end
 ---
 ---@param winid number
 ---@param ranges UfoFoldingRange
----@param rowPairs table<number, number>
-function FoldDriverFFI:createFolds(winid, ranges, rowPairs)
+---@param closed number[][]
+function FoldDriverFFI:createFolds(winid, ranges, closed)
     utils.winCall(winid, function()
         local wo = vim.wo
         local level = wo.foldlevel
         self._wffi.clearFolds(winid)
-        local foldRanges = convertToFoldRanges(ranges, rowPairs)
+        local foldRanges = convertToFoldRanges(ranges, closed)
         self._wffi.createFolds(winid, foldRanges)
         wo.foldmethod = 'manual'
         wo.foldenable = true
         wo.foldlevel = level
-        foldRanges = {}
-        for row, endRow in pairs(rowPairs) do
-            table.insert(foldRanges, {row + 1, endRow + 1})
-        end
+        foldRanges = closedFoldRanges(closed)
         self._wffi.createFolds(winid, foldRanges)
     end)
 end
@@ -130,12 +114,12 @@ end
 ---
 ---@param winid number
 ---@param ranges UfoFoldingRange
----@param rowPairs table<number, number>
-function FoldDriverNonFFI:createFolds(winid, ranges, rowPairs)
+---@param closed number[][]
+function FoldDriverNonFFI:createFolds(winid, ranges, closed)
     utils.winCall(winid, function()
         local level = vim.wo.foldlevel
         local cmds = {}
-        local foldRanges = convertToFoldRanges(ranges, rowPairs)
+        local foldRanges = convertToFoldRanges(ranges, closed)
         for _, r in ipairs(foldRanges) do
             table.insert(cmds, ('%d,%d:fold'):format(r[1], r[2]))
         end
@@ -145,13 +129,7 @@ function FoldDriverNonFFI:createFolds(winid, ranges, rowPairs)
         table.insert(cmds, 'setl foldmethod=manual')
         table.insert(cmds, 'setl foldenable')
         table.insert(cmds, 'setl foldlevel=' .. level)
-        foldRanges = {}
-        for row, endRow in pairs(rowPairs) do
-            table.insert(foldRanges, {row + 1, endRow + 1})
-        end
-        table.sort(foldRanges, function(a, b)
-            return a[1] == b[1] and a[2] < b[2] or a[1] > b[1]
-        end)
+        foldRanges = closedFoldRanges(closed)
         for _, r in ipairs(foldRanges) do
             table.insert(cmds, ('%d,%dfold'):format(r[1], r[2]))
         end
@@ -160,7 +138,6 @@ function FoldDriverNonFFI:createFolds(winid, ranges, rowPairs)
 end
 
 local function init()
-    tmpname = fn.tempname()
     if jit ~= nil then
         FoldDriver = FoldDriverFFI:new(require('ufo.wffi'))
     else

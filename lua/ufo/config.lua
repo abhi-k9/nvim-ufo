@@ -1,7 +1,7 @@
 local utils = require('ufo.utils')
 
 ---@class UfoConfig
----@field provider_selector? function
+---@field provider_selector? function|table
 ---@field open_fold_hl_timeout? number
 ---@field close_fold_kinds_for_ft? table<string, UfoFoldingRangeKind[]>
 ---@field close_fold_current_line_for_ft? table<string, boolean>
@@ -31,6 +31,8 @@ local def = {
             scrollD = '',
             scrollE = '<C-E>',
             scrollY = '<C-Y>',
+            parentFold = '[f',
+            childFold = ']f',
             jumpTop = '',
             jumpBot = '',
             close = 'q',
@@ -66,7 +68,9 @@ local function init()
     ---@type UfoConfig
     Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
     utils.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
-    utils.validate('provider_selector' , Config.provider_selector, 'function', true)
+    if type(Config.provider_selector) ~= 'table' then
+        utils.validate('provider_selector', Config.provider_selector, 'function', true)
+    end
     utils.validate('close_fold_kinds_for_ft', Config.close_fold_kinds_for_ft, 'table')
     utils.validate('close_fold_current_line_for_ft', Config.close_fold_current_line_for_ft, 'table')
     utils.validate('fold_virt_text_handler', Config.fold_virt_text_handler, 'function', true)

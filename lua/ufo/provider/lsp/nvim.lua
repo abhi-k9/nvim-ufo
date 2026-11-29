@@ -28,7 +28,16 @@ local errorCodes = {
     ContentModified = -32801,
 }
 
-local vimLspGetClients = vim.lsp.get_clients and vim.lsp.get_clients or vim.lsp.get_active_clients
+local function getClients(bufnr)
+    if vim.lsp.get_clients then
+        return vim.lsp.get_clients({bufnr = bufnr, method = 'textDocument/foldingRange'})
+    end
+    ---@diagnostic disable-next-line: deprecated -- compatibility with Neovim 0.7–0.9
+    local clients = vim.tbl_values(vim.lsp.buf_get_clients(bufnr))
+    return vim.tbl_filter(function(client)
+        return client.server_capabilities.foldingRangeProvider
+    end, clients)
+end
 
 function NvimClient.request(client, method, params, bufnr)
     return promise(function(resolve, reject)
@@ -36,7 +45,7 @@ function NvimClient.request(client, method, params, bufnr)
             if err then
                 log.error('Received error in callback', err)
                 log.error('Client:', client)
-                log.error('All clients:', vimLspGetClients({bufnr = bufnr}))
+                log.error('All clients:', getClients(bufnr))
                 local code = err.code
                 if code == errorCodes.RequestCancelled or code == errorCodes.ContentModified or code == errorCodes.RequestFailed then
                     reject('UfoFallbackException')
@@ -60,24 +69,13 @@ function NvimClient.request(client, method, params, bufnr)
     end)
 end
 
-local function getClients(bufnr)
-    local clients = vimLspGetClients({bufnr = bufnr})
-    return vim.tbl_filter(function(client)
-        if vim.tbl_get(client.server_capabilities, 'foldingRangeProvider') then
-            return true
-        else
-            return false
-        end
-    end, clients)
-end
-
 function NvimClient.requestFoldingRange(bufnr, kind)
     return async(function()
         if not utils.isBufLoaded(bufnr) then
             return
         end
         local clients = getClients(bufnr)
-        if #clients == 0 then
+        if #clients == 0 and vim.fn.exists('##LspAttach') == 0 then
             await(utils.wait(500))
             clients = getClients(bufnr)
         end

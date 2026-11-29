@@ -133,11 +133,24 @@ like `set foldlevel=n` but keep `foldlevel` value.
 
 ### How does nvim-ufo get the folds?
 
-If ufo detect `foldmethod` option is not `diff` or `marker`, it will request the providers to get
-the folds, the request strategy is formed by the main and the fallback. The default value of main is
-`lsp` and the default value of fallback is `indent` which implemented by ufo.
+UFO requests folding ranges once per buffer and applies them to eligible windows showing
+that buffer. Each split keeps its own open and closed folds. Windows with folding disabled
+or with `foldmethod=diff` or `marker` keep their native folding behavior.
 
-For example, Changing the text in a buffer will request the providers for folds.
+Providers run in order. The default is `{'lsp', 'indent'}`. For example, to try LSP, then
+Tree-sitter, then indentation, use:
+
+```lua
+require('ufo').setup({provider_selector = {'lsp', 'treesitter', 'indent'}})
+```
+
+A selector function can return the same list per buffer. Lists accept provider names and
+custom functions that return ranges or a promise. A provider can request the next provider
+by raising or rejecting with `UfoFallbackException`. A successful empty list ends the search.
+Other errors propagate. Use `:UfoInspect` to see the configured order and selected provider.
+
+Neovim client attachment and detachment refresh LSP folding for the affected buffer.
+On Neovim versions without these events, the next fold update checks the attached clients.
 
 > `foldmethod` option will finally become `manual` if ufo is working.
 
@@ -151,8 +164,8 @@ For example, Changing the text in a buffer will request the providers for folds.
         default = 400
     },
     provider_selector = {
-        description = [[A function as a selector for fold providers. For now, there are
-                    'lsp' and 'treesitter' as main provider, 'indent' as fallback provider]],
+        description = [[An ordered list of providers or a function that selects them per buffer.
+                    Built-ins are 'lsp', 'treesitter', 'indent' and 'marker'.]],
         default = nil
     },
     close_fold_kinds_for_ft = {
@@ -235,11 +248,18 @@ For example, Changing the text in a buffer will request the providers for folds.
 | scrollY  | Type `CTRL-Y` in preview window                                                                | `<C-Y>` |
 | jumpTop  | Jump to top region in preview window                                                           |         |
 | jumpBot  | Jump to bottom region in preview window                                                        |         |
+| parentFold | Preview the nearest enclosing fold and keep the current line in view | `[f` |
+| childFold | Preview the child containing the preview cursor, or the next child below it | `]f` |
 | close    | In normal window: Close preview window<br>In preview window: Close preview window              | `q`     |
 | switch   | In normal window: Go to preview window<br>In preview window: Go to normal window               | `<Tab>` |
 | trace    | In normal window: Trace code based on topline<br>In preview window: Trace code based on cursor | `<CR>`  |
 
 <!-- markdownlint-enable MD013-->
+
+The preview shows the enclosing fold headers in its title, or in Neovim's message area on
+older versions and with a borderless preview. Use the hierarchy mappings from the source
+or preview window. Moving between ranges keeps the source cursor and folds in place.
+Set either mapping to an empty string in `preview.mappings` to disable it.
 
 Additional mouse supported:
 

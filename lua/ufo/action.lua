@@ -65,14 +65,18 @@ function M.goPreviousClosedFold()
     local curLnum = api.nvim_win_get_cursor(0)[1]
     local cnt = 0
     local lnum
-    for i = curLnum - 1, 1, -1 do
-        if utils.foldClosed(0, i) == i then
+    local i = curLnum - 1
+    while i >= 1 do
+        local start = utils.foldClosed(0, i)
+        if start > 0 then
+            i = start
             cnt = cnt + 1
             lnum = i
             if cnt == count then
                 break
             end
         end
+        i = i - 1
     end
     if lnum then
         cmd('norm! m`')
@@ -86,14 +90,20 @@ function M.goNextClosedFold()
     local lineCount = api.nvim_buf_line_count(0)
     local cnt = 0
     local lnum
-    for i = curLnum + 1, lineCount do
-        if utils.foldClosed(0, i) == i then
+    local i = curLnum + 1
+    while i <= lineCount do
+        local start = utils.foldClosed(0, i)
+        if start == i then
             cnt = cnt + 1
             lnum = i
             if cnt == count then
                 break
             end
         end
+        if start > 0 then
+            i = utils.foldClosedEnd(0, i)
+        end
+        i = i + 1
     end
     if lnum then
         cmd('norm! m`')
