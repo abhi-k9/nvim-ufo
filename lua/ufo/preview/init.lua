@@ -36,7 +36,8 @@ local Preview = {}
 
 function Preview:trace(bufnr)
     local fb = fold.get(self.bufnr)
-    if not fb then
+    if not fb or fb:changedtick() ~= self.sourceTick then
+        self.close()
         return
     end
     local fWinConfig = floatwin.getConfig()
@@ -388,7 +389,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     end
     self:toggleCursor()
     if vim.fn.has('nvim-0.9') == 0 or floatwin.config.border == 'none' then
-        api.nvim_echo({{floatwin.breadcrumb}}, false, {})
+        api.nvim_echo({{utils.truncateStrByWidth(floatwin.breadcrumb, math.max(1, vim.o.columns - 2))}}, false, {})
     end
 
     local floatBufnr = floatwin:getBufnr()

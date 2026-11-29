@@ -94,7 +94,7 @@ function Fold.update(bufnr)
             return
         end
         local selected, ranges = res[1], res[2]
-        fb.selectedProvider = type(selected) == 'string' and selected or 'external'
+        fb.selectedProvider = type(selected) == 'function' and 'external' or selected
         log.info('selected provider:', fb.selectedProvider)
         if not ranges or (#ranges == 0 and #fb.foldRanges == 0) or not utils.isBufLoaded(bufnr) then
             return
@@ -222,6 +222,16 @@ function Fold:initialize(ns)
             return
         end
         updateFoldDebounced(bufnr, true, true)
+    end, self.disposables)
+    event:on('FoldWindowEnabled', function(bufnr)
+        local fb = manager:get(bufnr)
+        if fb and fb.status ~= 'stop' then
+            if manager:applyFoldRanges(bufnr) ~= -1 then
+                fb.status = 'start'
+            else
+                updateFoldDebounced(bufnr, true)
+            end
+        end
     end, self.disposables)
     event:on('BufWritePost', function(bufnr)
         updateFoldDebounced(bufnr, true)

@@ -47,6 +47,28 @@ local function checkWindowsAndMotions(buf)
     utils.foldClosed, utils.foldClosedEnd = start, finish
 end
 
+local function checkNestedSplits(buf)
+    vim.cmd('silent! %foldopen!')
+    local first = api.nvim_get_current_win()
+    vim.cmd('vsplit')
+    local second = api.nvim_get_current_win()
+    local ranges = {{startLine = 1, endLine = 3}, {startLine = 1, endLine = 6}}
+    ufo.applyFolds(buf, ranges)
+    vim.cmd('2foldclose | 2foldclose')
+    local updated = {{startLine = 1, endLine = 3}, {startLine = 1, endLine = 7}}
+    ufo.applyFolds(buf, updated)
+    assert(vim.fn.foldclosedend(2) == 8, 'closed fold kept its obsolete endpoint')
+    assert(inWindow(first, function() return vim.fn.foldclosed(2) == -1 and vim.fn.foldlevel(8) == 1 end))
+    api.nvim_win_close(first, false)
+    ufo.applyFolds(buf, updated)
+    ufo.applyFolds(buf, updated)
+    assert(api.nvim_get_current_win() == second and vim.fn.foldclosedend(2) == 8)
+    vim.cmd('2foldopen')
+    assert(vim.fn.foldclosedend(2) == 4, 'lost closed child sharing its parent header')
+    ufo.applyFolds(buf, {})
+    assert(vim.fn.foldlevel(2) == 0, 'removed provider range survived the update')
+end
+
 local function checkPreview()
     vim.cmd('enew!')
     local buf = api.nvim_get_current_buf()
@@ -130,6 +152,7 @@ local function run()
     assert(vim.deep_equal(fb.providers, {'indent', 'treesitter', 'marker'}))
     checkProviders(buf)
     checkWindowsAndMotions(buf)
+    checkNestedSplits(buf)
     checkPreview()
     ufo.disable()
 end

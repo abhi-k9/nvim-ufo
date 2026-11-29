@@ -44,6 +44,25 @@ local function createEvents()
             })
         end
     end
+    api.nvim_create_autocmd('OptionSet', {
+        group = gid,
+        pattern = {'foldenable', 'foldmethod'},
+        callback = function(ev)
+            if vim.v.option_old == vim.v.option_new then return end
+            if ev.match == 'foldmethod' and vim.v.option_old ~= 'diff' and vim.v.option_old ~= 'marker' then
+                return
+            end
+            local winid = api.nvim_get_current_win()
+            if vim.wo[winid].foldenable and not utils.isDiffOrMarkerFold(winid) then
+                local buf = api.nvim_win_get_buf(winid)
+                vim.schedule(function()
+                    if enabled and utils.isWinValid(winid) and api.nvim_win_get_buf(winid) == buf then
+                        event:emit('FoldWindowEnabled', buf)
+                    end
+                end)
+            end
+        end
+    })
     api.nvim_create_autocmd('WinClosed', {
         group = gid,
         callback = function(ev)

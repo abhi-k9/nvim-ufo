@@ -177,7 +177,7 @@ function FloatWin:setContent(text)
     self.lineCount = #text
     self.showScrollBar = self.lineCount > self.height
     api.nvim_win_set_cursor(self.winid, {1, 0})
-    cmd('norm! ze')
+    self:call(function() cmd('norm! ze') end)
 end
 
 ---

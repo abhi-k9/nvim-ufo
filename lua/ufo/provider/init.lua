@@ -43,7 +43,7 @@ function Provider:requestFoldingRange(providers, bufnr)
             if providers[index + 1] then
                 return request(index + 1)
             end
-            return {selected, nil}
+            return {}
         end)
     end
     local p = request(1)

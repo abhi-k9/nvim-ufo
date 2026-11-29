@@ -125,32 +125,6 @@ function FoldBufferManager:isFoldMethodsDisabled(fb)
     return not fb.providers or not fb.providers[1] or fb.providers[1] == ''
 end
 
-function FoldBufferManager:getRowPairs(winid)
-    local rowPairs = {}
-    -- Neovim omits manual fold commands from :mkview for unnamed buffers.
-    if api.nvim_buf_get_name(api.nvim_win_get_buf(winid)) == '' then
-        utils.winCall(winid, function()
-            local lnum, last = 1, vim.fn.line('$')
-            while lnum <= last do
-                local finish = vim.fn.foldclosedend(lnum)
-                if finish >= lnum then
-                    rowPairs[lnum - 1] = finish - 1
-                    lnum = finish + 1
-                else
-                    lnum = lnum + 1
-                end
-            end
-        end)
-        return rowPairs
-    end
-    local pairs, closed = driver:getFoldsAndClosedInfo(winid)
-    for _, lnum in ipairs(closed) do
-        local endLnum = pairs[lnum]
-        rowPairs[lnum - 1] = endLnum - 1
-    end
-    return rowPairs
-end
-
 ---
 ---@param bufnr number
 ---@param ranges? UfoFoldingRange[]
@@ -174,38 +148,88 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     end
     local applied = -1
     local firstApply = not fb.scanned
+    local visibleRanges = {}
     for _, id in ipairs(windows or {winid}) do
+        visibleRanges[id] = fb.windowRanges[id]
         if utils.isWinValid(id) and vim.wo[id].foldenable and not utils.isDiffOrMarkerFold(id) then
-            self:applyToWindow(fb, id, manual, windows ~= nil, firstApply)
+            utils.winCall(id, function()
+                self:applyToWindow(fb, id, manual, windows ~= nil, firstApply)
+            end)
+            visibleRanges[id] = fb.foldRanges
             if applied == -1 or id == winid then
                 applied = id
             end
         end
     end
+    fb.windowRanges = visibleRanges
     if applied ~= -1 then
+        fb.appliedRanges = fb.foldRanges
         fb.scanned = true
-        fb.soloWindow = not windows and applied or nil
     end
     return applied
 end
 
-function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply)
-    local rowPairs = {}
-    -- Extmarks belong to the buffer. Read the native window state while splits
-    -- share it, and once more when returning to a single window.
-    if (shared or fb.soloWindow ~= winid) and not (isFirstApply and manual and not shared) then
-        rowPairs = self:getRowPairs(winid)
-    else
-        local ok, ranges = pcall(fb.getRangesFromExtmarks, fb)
-        if ok then
-            for _, range in ipairs(ranges) do
-                rowPairs[range[1]] = range[2]
-            end
-        else
-            fb:resetFoldedLines(true)
-            rowPairs = self:getRowPairs(winid)
+-- Match closed provider folds by header when an update changes their end.
+-- Manual folds are absent from the old provider result and keep their bounds.
+local function reconcileClosedRanges(closed, previous, current)
+    if #closed == 0 or not previous or previous == current then
+        return false
+    end
+    local headers = {}
+    for _, r in ipairs(closed) do
+        headers[r[1]] = {old = {}, new = {}}
+    end
+    for _, r in ipairs(previous) do
+        local header = headers[r.startLine]
+        if header then
+            header.old[r.endLine] = true
         end
     end
+    for _, r in ipairs(current) do
+        local header = headers[r.startLine]
+        if header then
+            table.insert(header.new, r.endLine)
+        end
+    end
+    local changed = false
+    for i = #closed, 1, -1 do
+        local row, finish = closed[i][1], closed[i][2]
+        local header = headers[row]
+        if header.old[finish] and not vim.tbl_contains(header.new, finish) then
+            local closest
+            for _, last in ipairs(header.new) do
+                if not closest or math.abs(last - finish) < math.abs(closest - finish) then
+                    closest = last
+                end
+            end
+            if closest then
+                closed[i][2] = closest
+            else
+                table.remove(closed, i)
+            end
+            changed = true
+        end
+    end
+    return changed
+end
+
+function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply)
+    local view = utils.saveView(winid)
+    local wrow = isFirstApply and utils.wrow(winid)
+    local closed
+    if not shared and (fb.soloWindow == winid or isFirstApply and manual) then
+        local ok, res = pcall(fb.getRangesFromExtmarks, fb)
+        if ok then
+            closed = res
+        end
+    end
+    -- Buffer extmarks can only describe one window's fold state.
+    local fromWindow = not closed
+    if fromWindow then
+        closed = driver:takeClosedRanges()
+    end
+    local previous = fb.windowRanges[winid] or fb.appliedRanges
+    local changed = reconcileClosedRanges(closed, previous, fb.foldRanges)
     if isFirstApply and not manual then
         local ft = fb:filetype()
         local kinds = self.closeKindsMap[ft] or self.closeKindsMap.default
@@ -213,37 +237,40 @@ function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply
         if closeCurrentLineFolds == nil then
             closeCurrentLineFolds = self.closeCurrentLineFoldsMap.default
         end
-        local curRow = api.nvim_win_get_cursor(winid)[1] - 1
+        local curRow = view.lnum - 1
         for _, range in ipairs(fb.foldRanges) do
             if range.kind and vim.tbl_contains(kinds, range.kind) then
                 local startLine, endLine = range.startLine, range.endLine
                 if closeCurrentLineFolds or curRow <= startLine or curRow > endLine then
-                    rowPairs[startLine] = endLine
+                    table.insert(closed, {startLine, endLine})
                 end
             end
         end
     end
+    fb.soloWindow = nil
     if not shared then
-        if fb.soloWindow ~= winid then
+        fb.soloWindow = winid
+        if fromWindow or changed then
             fb:resetFoldedLines(true)
         end
-        for startLine, endLine in pairs(rowPairs) do
-            if not fb:lineIsClosed(startLine + 1) then
-                fb:closeFold(startLine + 1, endLine + 1)
+        local ends = {}
+        for _, r in ipairs(closed) do
+            -- A buffer extmark can represent only one closed level per header.
+            if ends[r[1]] and ends[r[1]] ~= r[2] then
+                fb.soloWindow = nil
+            end
+            ends[r[1]] = r[2]
+            if not fb:lineIsClosed(r[1] + 1) then
+                fb:closeFold(r[1] + 1, r[2] + 1)
             end
         end
     end
-
-    local view, wrow
-    -- topline may changed after applying folds, restore topline to save our eyes
-    if isFirstApply and not vim.tbl_isempty(rowPairs) then
-        view = utils.saveView(winid)
-        wrow = utils.wrow(winid)
-    end
     log.info('apply fold ranges:', fb.foldRanges)
-    log.info('apply fold rowPairs:', rowPairs)
-    driver:createFolds(winid, fb.foldRanges, rowPairs)
-    if view and utils.wrow(winid) ~= wrow then
+    driver:createFolds(winid, fb.foldRanges, closed)
+    if fromWindow then
+        utils.restView(winid, view)
+    end
+    if wrow and #closed > 0 and utils.wrow(winid) ~= wrow then
         view.topline, view.topfill = utils.evaluateTopline(winid, view.lnum, wrow)
         utils.restView(winid, view)
     end
