@@ -58,6 +58,7 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
             local fb = self:get(bufnr)
             if fb then
                 fb.providers = nil
+                fb.version = -1
             end
         end
     end
@@ -70,7 +71,6 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
             fb:handleFoldedLinesChanged(firstLine, lastLine, lastLineUpdated)
         end
     end, self.disposables)
-    self.providerSelector = selector
     return self
 end
 
@@ -175,8 +175,12 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     local isFirstApply = not fb.scanned
     if not manual and not fb.scanned or windows then
         rowPairs = self:getRowPairs(winid)
-        local kinds = self.closeKindsMap[fb:filetype()] or self.closeKindsMap.default
-        local closeCurrentLineFolds = self.closeCurrentLineFoldsMap[fb:filetype()] or self.closeCurrentLineFoldsMap.default
+        local ft = fb:filetype()
+        local kinds = self.closeKindsMap[ft] or self.closeKindsMap.default
+        local closeCurrentLineFolds = self.closeCurrentLineFoldsMap[ft]
+        if closeCurrentLineFolds == nil then
+            closeCurrentLineFolds = self.closeCurrentLineFoldsMap.default
+        end
         local curRow = api.nvim_win_get_cursor(winid)[1] - 1
         for _, range in ipairs(fb.foldRanges) do
             if range.kind and vim.tbl_contains(kinds, range.kind) then

@@ -15,12 +15,12 @@ function Event:off(name, listener)
     end
     for i = 1, #listeners do
         if listeners[i] == listener then
-            table.remove(listeners, i)
-            break
+            -- A provider may unregister itself while an event is being dispatched.
+            local remaining = vim.list_slice(listeners)
+            table.remove(remaining, i)
+            self._collection[name] = #remaining > 0 and remaining or nil
+            return
         end
-    end
-    if #listeners == 0 then
-        self._collection[name] = nil
     end
 end
 
@@ -50,8 +50,8 @@ function Event:emit(name, ...)
         return
     end
     log.trace('event:', name, 'listeners:', listeners, 'args:', ...)
-    for _, listener in ipairs(listeners) do
-        listener(...)
+    for i = 1, #listeners do
+        listeners[i](...)
     end
 end
 

@@ -48,10 +48,14 @@ function NvimClient.request(client, method, params, bufnr)
             end
         end
 
+        local sent
         if utils.has11() then
-            client:request(method, params, handler, bufnr)
+            sent = client:request(method, params, handler, bufnr)
         else
-            client.request(method, params, handler, bufnr)
+            sent = client.request(method, params, handler, bufnr)
+        end
+        if not sent then
+            reject('UfoFallbackException')
         end
     end)
 end

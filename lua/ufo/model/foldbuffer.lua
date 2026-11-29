@@ -12,7 +12,7 @@ local render = require('ufo.render')
 ---@field ns number
 ---@field status string|'start'|'pending'|'stop'
 ---@field version number
----@field requestCount number
+---@field currentRequest? table
 ---@field foldRanges UfoFoldingRange[]
 ---@field foldedLines table<number, UfoFoldedLine|boolean> A list of UfoFoldedLine or boolean
 ---@field foldedLineCount number
@@ -35,8 +35,7 @@ function FoldBuffer:new(buf, ns)
 end
 
 function FoldBuffer:dispose()
-    self:resetFoldedLines(true)
-    self:reset()
+    self:reset(true)
 end
 
 function FoldBuffer:changedtick()
@@ -67,14 +66,14 @@ function FoldBuffer:lines(lnum, endLnum)
     return self.buf:lines(lnum, endLnum)
 end
 
-function FoldBuffer:reset()
+function FoldBuffer:reset(clear)
     self.status = 'start'
     self.providers = nil
     self.selectedProvider = nil
     self.version = 0
-    self.requestCount = 0
+    self.currentRequest = nil
     self.foldRanges = {}
-    self:resetFoldedLines()
+    self:resetFoldedLines(clear)
     self.scanned = false
 end
 
@@ -133,20 +132,6 @@ function FoldBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
     self.foldedLines = self.buf:handleLinesChanged(self.foldedLines, first, last, lastUpdated)
 end
 
-function FoldBuffer:acquireRequest()
-    self.requestCount = self.requestCount + 1
-end
-
-function FoldBuffer:releaseRequest()
-    if self.requestCount > 0 then
-        self.requestCount = self.requestCount - 1
-    end
-end
-
-function FoldBuffer:requested()
-    return self.requestCount > 0
-end
-
 ---
 ---@param lnum number
 ---@return boolean
@@ -160,13 +145,16 @@ end
 ---@param namespaces number[]
 ---@return boolean
 function FoldBuffer:openStaleFoldsByRange(s, e, namespaces)
+    if self.foldedLineCount == 0 then
+        return false
+    end
     local res = false
     for lnum = s, e do
-        -- Async call, arguments may be invalid
-        local ok, ids = pcall(render.getLineExtMarkIds, self.bufnr, lnum, namespaces)
-        if ok then
-            local fl = self.foldedLines[lnum]
-            if fl and not fl:validExtIds(ids) then
+        local fl = self.foldedLines[lnum]
+        if fl then
+            -- Async call, arguments may be invalid
+            local ok, ids = pcall(render.getLineExtMarkIds, self.bufnr, lnum, namespaces)
+            if ok and not fl:validExtIds(ids) then
                 self:openFold(lnum)
                 res = true
             end

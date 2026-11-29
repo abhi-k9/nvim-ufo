@@ -26,13 +26,13 @@ end
 ---@return Promise
 function Provider:requestFoldingRange(providers, bufnr)
     local main, fallback = providers[1], providers[2]
-    local mainFunc = self:getFunction(main)
 
     local s
     if log.isEnabled('debug') then
         s = uv.hrtime()
     end
     local p = promise(function(resolve)
+        local mainFunc = self:getFunction(main)
         resolve(mainFunc(bufnr))
     end):thenCall(function(value)
         return {main, value}
@@ -40,7 +40,9 @@ function Provider:requestFoldingRange(providers, bufnr)
         if needFallback(reason) then
             local fallbackFunc = self:getFunction(fallback)
             if fallbackFunc then
-                return {fallback, fallbackFunc(bufnr)}
+                return promise.resolve(fallbackFunc(bufnr)):thenCall(function(ranges)
+                    return {fallback, ranges}
+                end)
             else
                 return {main, nil}
             end

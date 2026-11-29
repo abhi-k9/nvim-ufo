@@ -178,11 +178,10 @@ end
 
 function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
     local len = #text
-    if len == 0 then
+    local extMarks, inlayMarks = extmark.getHighlightsAndInlayByRange(bufnr, {lnum - 1, 0}, {lnum - 1, len}, namespaces)
+    if len == 0 and #inlayMarks == 0 then
         return {{'', 'UfoFoldedFg'}}
     end
-
-    local extMarks, inlayMarks = extmark.getHighlightsAndInlayByRange(bufnr, {lnum - 1, 0}, {lnum - 1, len}, namespaces)
     local tsMarks = treesitter.getHighlightsByRange(bufnr, {lnum - 1, 0}, {lnum - 1, len})
 
     local marks = {}
@@ -207,7 +206,19 @@ function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
     local virtText = {}
     local inlayMark = table.remove(inlayMarks)
     local shouldInsertChunk = true
-    for i = 1, len do
+    -- Extmark columns are zero-based byte offsets, including the end of the line.
+    for col = 0, len do
+        while inlayMark and inlayMark[2] == col do
+            for _, chunk in ipairs(inlayMark[3]) do
+                table.insert(virtText, chunk)
+            end
+            inlayMark = table.remove(inlayMarks)
+            shouldInsertChunk = true
+        end
+        if col == len then
+            break
+        end
+        local i = col + 1
         local e = sData[i] or 'UfoFoldedFg'
         local eType = type(e)
         if eType == 'table' then
@@ -224,15 +235,6 @@ function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
             else
                 lastChunk[1][2] = i
             end
-        end
-
-        -- insert inlay hints
-        while inlayMark and inlayMark[2] == i do
-            for _, chunk in ipairs(inlayMark[3]) do
-                table.insert(virtText, chunk)
-            end
-            inlayMark = table.remove(inlayMarks)
-            shouldInsertChunk = true
         end
     end
 
