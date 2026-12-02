@@ -5,9 +5,9 @@
 ---| 'marker'
 
 ---@class UfoFoldingRange
----@field startLine number
+---@field startLine number Zero-based first line of the fold.
 ---@field startCharacter? number
----@field endLine number
+---@field endLine number Zero-based last line, inclusive.
 ---@field endCharacter? number
 ---@field kind? UfoFoldingRangeKind
 local FoldingRange = {}
@@ -23,7 +23,7 @@ function FoldingRange.new(startLine, endLine, startCharacter, endCharacter, kind
 end
 
 ---
----@param ranges UfoFoldingRange
+---@param ranges UfoFoldingRange[]
 function FoldingRange.sortRanges(ranges)
     if jit then
         return

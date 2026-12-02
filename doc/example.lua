@@ -9,15 +9,9 @@ local function selectProviderWithFt()
     }
     require('ufo').setup({
         provider_selector = function(bufnr, filetype, buftype)
-            -- return a table with string elements: 1st is name of main provider, 2nd is fallback
-            -- return a string type: use ufo inner providers
-            -- return a string in a table: like a string type above
-            -- return empty string '': disable any providers
-            -- return `nil`: use default value {'lsp', 'indent'}
-            -- return a function: it will be involved and expected return `UfoFoldingRange[]|Promise`
-
-            -- if you prefer treesitter provider rather than lsp,
-            -- return ftMap[filetype] or {'treesitter', 'indent'}
+            -- A name selects one provider. A list tries providers in order.
+            -- An empty string disables providers. A missing entry here returns
+            -- nil, selecting the default LSP/indent chain for that filetype.
             return ftMap[filetype]
         end
     })
@@ -31,27 +25,9 @@ local function selectProviderWithChainByDefault()
         git = ''
     }
 
-    ---@param bufnr number
-    ---@return Promise
-    local function customizeSelector(bufnr)
-        local function handleFallbackException(err, providerName)
-            if type(err) == 'string' and err:match('UfoFallbackException') then
-                return require('ufo').getFolds(bufnr, providerName)
-            else
-                return require('promise').reject(err)
-            end
-        end
-
-        return require('ufo').getFolds(bufnr, 'lsp'):catch(function(err)
-            return handleFallbackException(err, 'treesitter')
-        end):catch(function(err)
-            return handleFallbackException(err, 'indent')
-        end)
-    end
-
     require('ufo').setup({
         provider_selector = function(bufnr, filetype, buftype)
-            return ftMap[filetype] or customizeSelector
+            return ftMap[filetype] or {'lsp', 'treesitter', 'indent'}
         end
     })
 end
@@ -60,10 +36,11 @@ local function selectProviderWithFunction()
     ---@param bufnr number
     ---@return UfoFoldingRange[]
     local function customizeSelector(bufnr)
-        local res = {}
-        table.insert(res, {startLine = 1, endLine = 3})
-        table.insert(res, {startLine = 5, endLine = 10})
-        return res
+        -- Fold the first three lines when they exist. Range endpoints count from zero.
+        if vim.api.nvim_buf_line_count(bufnr) >= 3 then
+            return {{startLine = 0, endLine = 2}}
+        end
+        return {}
     end
 
     local ftMap = {
@@ -93,9 +70,7 @@ local function peekOrHover()
             vim.keymap.set('n', k, '<CR>' .. k, {noremap = false, buffer = bufnr})
         end
     else
-        -- coc.nvim
-        vim.fn.CocActionAsync('definitionHover')
-        -- nvimlsp
+        -- For coc.nvim, use vim.fn.CocActionAsync('definitionHover') here.
         vim.lsp.buf.hover()
     end
 end
@@ -113,13 +88,12 @@ end
 local function applyFoldsAndThenCloseAllFolds(providerName)
     require('async')(function()
         local bufnr = vim.api.nvim_get_current_buf()
-        -- make sure buffer is attached
         require('ufo').attach(bufnr)
-        -- getFolds return Promise if providerName == 'lsp'
+        -- The LSP provider returns a promise. Apply its ranges after it resolves.
         local ranges = await(require('ufo').getFolds(bufnr, providerName))
-        if not vim.tbl_isempty(ranges) then
-            local ok = require('ufo').applyFolds(bufnr, ranges)
-            if ok then
+        if ranges then
+            local winid = require('ufo').applyFolds(bufnr, ranges)
+            if winid ~= -1 then
                 require('ufo').closeAllFolds()
             end
         end

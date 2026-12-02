@@ -1,14 +1,14 @@
 # nvim-ufo
 
-The goal of nvim-ufo is to make Neovim's fold look modern and keep high performance.
+nvim-ufo finds foldable ranges in a buffer, highlights closed fold headers, and lets you
+preview hidden lines before deciding which fold to open.
 
 <https://user-images.githubusercontent.com/17562139/173796287-9842fb3a-37c2-47fb-8968-6e7600c0fcef.mp4>
 
-> setup foldcolumn like demo
+To use the fold column icons from the demo, choose a font with these glyphs.
 
 ```lua
--- use Neovim nightly branch
-vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldinner: ,foldclose:'
+vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldclose:'
 ```
 
 ---
@@ -24,8 +24,8 @@ vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldinner: ,foldclose:
   - [Usage](#usage)
 - [Documentation](#documentation)
   - [How does nvim-ufo get the folds?](#how-does-nvim-ufo-get-the-folds)
-  - [Setup and description](#setup-and-description)
-  - [Preview function table](#preview-function-table)
+  - [Configuration options](#configuration-options)
+  - [Preview mappings](#preview-mappings)
   - [Commands](#commands)
   - [API](#api)
   - [Highlight groups](#highlight-groups)
@@ -37,108 +37,76 @@ vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldinner: ,foldclose:
 
 ## Features
 
-- Penetrate color for folded lines like other modern editors/IDEs
-- Never block Neovim
-- Adding folds high accuracy with Folding Range in LSP
-- Support fallback and customize strategy for fold provider
-- Peek folded line and jump the desired location with less redraw
+- Use folding ranges from a language server, Tree-sitter, indentation, or markers.
+- Select providers by filetype and try a fallback when a provider is unavailable.
+- Keep independent folds in splits showing the same buffer.
+- Preview a closed fold, navigate its nested ranges, and jump to a hidden line.
 
 ## Quickstart
 
 ### Requirements
 
-- [Neovim](https://github.com/neovim/neovim) 0.7.2 or later
-- [coc.nvim](https://github.com/neoclide/coc.nvim) (optional)
+Install Neovim 0.7.2 or later and the `kevinhwang91/promise-async` plugin.
+Indentation folding works without a language server or Tree-sitter parser.
 
 ### Installation
 
-Install with [Packer.nvim](https://github.com/wbthomason/packer.nvim):
+Add this plugin specification to your lazy.nvim plugin list.
 
 ```lua
-use {'kevinhwang91/nvim-ufo', requires = 'kevinhwang91/promise-async'}
+{ 'abhi-k9/nvim-ufo', dependencies = { 'kevinhwang91/promise-async' } }
+```
+
+With Packer, add this declaration inside the startup function.
+
+```lua
+use { 'abhi-k9/nvim-ufo', requires = 'kevinhwang91/promise-async' }
 ```
 
 ### Minimal configuration
 
-```lua
-use {'kevinhwang91/nvim-ufo', requires = 'kevinhwang91/promise-async'}
+Run this Lua configuration after both plugins load. With lazy.nvim, you can
+place it in the plugin spec's `config = function() ... end` callback.
 
-vim.o.foldcolumn = '1' -- '0' is not bad
-vim.o.foldlevel = 99 -- Using ufo provider need a large value, feel free to decrease the value
+```lua
+local ufo = require('ufo')
+vim.o.foldlevel = 99
 vim.o.foldlevelstart = 99
 vim.o.foldenable = true
+vim.o.foldcolumn = '1' -- Show fold markers in the gutter.
 
--- Using ufo provider need remap `zR` and `zM`. If Neovim is 0.6.1, remap yourself
-vim.keymap.set('n', 'zR', require('ufo').openAllFolds)
-vim.keymap.set('n', 'zM', require('ufo').closeAllFolds)
-
--- Option 1: coc.nvim as LSP client
-use {'neoclide/coc.nvim', branch = 'master', run = 'yarn install --frozen-lockfile'}
-require('ufo').setup()
---
-
--- Option 2: nvim lsp as LSP client
--- Tell the server the capability of foldingRange,
--- Neovim hasn't added foldingRange to default capabilities, users must add it manually
-local capabilities = vim.lsp.protocol.make_client_capabilities()
-capabilities.textDocument.foldingRange = {
-    dynamicRegistration = false,
-    lineFoldingOnly = true
-}
-local language_servers = vim.lsp.get_clients() -- or list servers manually like {'gopls', 'clangd'}
-for _, ls in ipairs(language_servers) do
-    require('lspconfig')[ls].setup({
-        capabilities = capabilities
-        -- you can add other fields for setting up lsp server in this table
-    })
-end
-require('ufo').setup()
---
-
--- Option 3: treesitter as a main provider instead
--- (Note: the `nvim-treesitter` plugin is *not* needed.)
--- ufo uses the same query files for folding (queries/<lang>/folds.scm)
--- performance and stability are better than `foldmethod=nvim_treesitter#foldexpr()`
-require('ufo').setup({
-    provider_selector = function(bufnr, filetype, buftype)
-        return {'treesitter', 'indent'}
-    end
-})
---
-
--- Option 4: disable all providers for all buffers
--- Not recommend, AFAIK, the ufo's providers are the best performance in Neovim
-require('ufo').setup({
-    provider_selector = function(bufnr, filetype, buftype)
-        return ''
-    end
-})
+ufo.setup()
+vim.keymap.set('n', 'zM', ufo.closeAllFolds)
+vim.keymap.set('n', 'zR', ufo.openAllFolds)
+vim.keymap.set('n', '<leader>p', function() ufo.peekFoldedLinesUnderCursor() end)
 ```
+
+UFO creates manual folds in each eligible window. A high `foldlevel` keeps
+Neovim from closing newly created folds just because of their depth. The `zM` and
+`zR` mappings close and open folds while preserving that setting.
 
 ### Usage
 
-Use fold as usual.
-
-Using a provider of ufo, must set a large value for `foldlevel`, this is the limitation of
-`foldmethod=manual`. A small value may close fold automatically if the fold ranges updated.
-
-After running `zR` and `zM` normal commands will change the `foldlevel`, ufo provide the APIs
-`openAllFolds`/`closeAllFolds` to open/close all folds but keep `foldlevel` value, need to remap
-them.
-
-Like `zR` and `zM`, if you used `zr` and `zm` before, please use `closeFoldsWith` API to close folds
-like `set foldlevel=n` but keep `foldlevel` value.
+1. Open a file with nested, indented code. Run `:UfoInspect` to see which
+   provider supplied its folding ranges.
+2. Press `zM` to close all folds. On a closed fold, press `<leader>p` to
+   preview the hidden lines. Use `<Tab>` to focus the preview, move to a
+   line, then press `<CR>` to jump there or `q` to dismiss the preview.
+3. Use `zc`, `zo`, and `za` to close, open, and toggle the fold under the
+   cursor. Press `zR` to open all folds in the current window.
 
 ## Documentation
 
+Open `:help ufo` inside Neovim for setup, troubleshooting, and the Lua API.
+
 ### How does nvim-ufo get the folds?
 
-UFO requests folding ranges once per buffer and applies them to eligible windows showing
-that buffer. Each split keeps its own open and closed folds. Windows with folding disabled
+On each update, UFO requests one set of ranges for the buffer and applies it to
+eligible windows showing that buffer. Each split keeps its own open and closed folds. Windows with folding disabled
 or with `foldmethod=diff` or `marker` keep their native folding behavior.
 
-Providers run in order. The default is `{'lsp', 'indent'}`. For example, to try LSP, then
-Tree-sitter, then indentation, use:
+Providers run in order. The default is `{'lsp', 'indent'}`. This configuration tries LSP, then
+Tree-sitter, then indentation.
 
 ```lua
 require('ufo').setup({provider_selector = {'lsp', 'treesitter', 'indent'}})
@@ -152,89 +120,45 @@ Other errors propagate. Use `:UfoInspect` to see the configured order and select
 Neovim client attachment and detachment refresh LSP folding for the affected buffer.
 On Neovim versions without these events, the next fold update checks the attached clients.
 
-> `foldmethod` option will finally become `manual` if ufo is working.
-
-### Setup and description
+For built-in Neovim LSP, the attached server must support
+`textDocument/foldingRange`. If your client configuration needs to advertise
+line folding, set the capability before starting the server. This example extends
+an existing `gopls` configuration on Neovim 0.11 or later.
 
 ```lua
-{
-    open_fold_hl_timeout = {
-        description = [[Time in millisecond between the range to be highlgihted and to be cleared
-                    while opening the folded line, `0` value will disable the highlight]],
-        default = 400
-    },
-    provider_selector = {
-        description = [[An ordered list of providers or a function that selects them per buffer.
-                    Built-ins are 'lsp', 'treesitter', 'indent' and 'marker'.]],
-        default = nil
-    },
-    close_fold_kinds_for_ft = {
-        description = [[After the buffer is displayed (opened for the first time), close the
-                    folds whose range with `kind` field is included in this option. For now,
-                    'lsp' provider's standardized kinds are 'comment', 'imports' and 'region',
-                    and the 'treesitter' provider exposes the underlying node types.
-                    This option is a table with filetype as key and fold kinds as value. Use a
-                    default value if value of filetype is absent.
-                    Run `UfoInspect` for details if your provider has extended the kinds.]],
-        default = {default = {}}
-    },
-    close_fold_current_line_for_ft = {
-        description = [[Whether to close folds on the current line when the buffer is first
-                    displayed.
-                    This option is a table with filetype as key and boolean as value. Use a
-                    default value if value of filetype is absent.
-                    ]],
-        default = {default = false}
-    },
-    fold_virt_text_handler = {
-        description = [[A function customize fold virt text, see ### Customize fold text]],
-        default = nil
-    },
-    enable_get_fold_virt_text = {
-        description = [[Enable a function with `lnum` as a parameter to capture the virtual text
-                    for the folded lines and export the function to `get_fold_virt_text` field of
-                    ctx table as 6th parameter in `fold_virt_text_handler`]],
-        default = false
-    },
-    override_foldtext = {
-        description = [[Override foldtext with (custom) virt text handler]],
-        default = true
-    },
-    preview = {
-        description = [[Configure the options for preview window and remap the keys for current
-                    buffer and preview buffer if the preview window is displayed.
-                    Never worry about the users's keymaps are overridden by ufo, ufo will save
-                    them and restore them if preview window is closed.]],
-        win_config = {
-            border = {
-                description = [[The border for preview window,
-                    `:h nvim_open_win() | call search('border:')`]],
-                default = 'rounded',
-            },
-            winblend = {
-                description = [[The winblend for preview window, `:h winblend`]],
-                default = 12,
-            },
-            winhighlight = {
-                description = [[The winhighlight for preview window, `:h winhighlight`]],
-                default = 'Normal:Normal',
-            },
-            maxheight = {
-                description = [[The max height of preview window]],
-                default = 20,
-            }
+vim.lsp.config('gopls', {
+    capabilities = {
+        textDocument = {
+            foldingRange = { dynamicRegistration = false, lineFoldingOnly = true },
         },
-        mappings = {
-            description = [[The table for {function = key}]],
-            default = [[see ###Preview function table for detail]],
-        }
-    }
-}
+    },
+})
+vim.lsp.enable('gopls')
 ```
 
-`:h ufo` may help you to get the all default configuration.
+On older Neovim versions, pass the same `capabilities` table to your existing
+server setup. UFO can also use an initialized coc.nvim client. The Tree-sitter
+provider needs a parser and a `queries/<lang>/folds.scm` query on the runtime
+path. To opt out of provider folding for a filetype, return `''` from the selector.
 
-### Preview function table
+### Configuration options
+
+Pass these fields to `require('ufo').setup({...})`. Filetype-specific tables
+use their `default` entry when the current filetype has no entry.
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `provider_selector` | `nil` (LSP, then indent) | Supply an ordered provider list or a function of `(bufnr, filetype, buftype)` that selects providers. |
+| `open_fold_hl_timeout` | `400` | Highlight newly opened lines for this many milliseconds. Set to `0` to disable. |
+| `close_fold_kinds_for_ft` | `{ default = {} }` | Close these kinds on first display. Use `:UfoInspect` to see kinds such as `imports`, `comment`, or Tree-sitter node types. |
+| `close_fold_current_line_for_ft` | `{ default = false }` | Allow those initial folds to hide the cursor line for chosen filetypes. |
+| `fold_virt_text_handler` | `nil` | Supply a function that formats the closed fold header. See [Customize fold text](#customize-fold-text). |
+| `enable_get_fold_virt_text` | `false` | Make `ctx.get_fold_virt_text(lnum)` available to the header formatter. |
+| `override_foldtext` | `true` | Set the window's `foldtext` to UFO's renderer. |
+| `preview.win_config` | `{ border = 'rounded', winblend = 12, winhighlight = 'Normal:Normal', maxheight = 20 }` | Configure the preview border, transparency, highlights, and maximum height in rows. |
+| `preview.mappings` | See below | Assign keys by action name. Use an empty string to disable a mapping. |
+
+### Preview mappings
 
 <!-- markdownlint-disable MD013 -->
 
@@ -261,28 +185,29 @@ older versions and with a borderless preview. Use the hierarchy mappings from th
 or preview window. Moving between ranges keeps the source cursor and folds in place.
 Set either mapping to an empty string in `preview.mappings` to disable it.
 
-Additional mouse supported:
+The preview also supports these mouse actions.
 
 1. `<ScrollWheelUp>` and `<ScrollWheelDown>`: Scroll preview window.
 2. `<2-LeftMouse>`: Same as `trace` action in preview window.
 
-> `trace` action will open all fold for the folded lines
+Tracing opens the fold recursively and moves the source cursor to the target line.
 
 ### Commands
 
-| Command        | Description                                                    |
-| -------------- | -------------------------------------------------------------- |
-| UfoEnable      | Enable ufo                                                     |
-| UfoDisable     | Disable ufo                                                    |
-| UfoInspect     | Inspect current buffer information                             |
-| UfoAttach      | Attach current buffer to enable all features                   |
-| UfoDetach      | Detach current buffer to disable all features                  |
-| UfoEnableFold  | Enable to get folds and update them at once for current buffer |
-| UfoDisableFold | Disable to get folds for current buffer                        |
+| Command | Scope | Action |
+| --- | --- | --- |
+| `:UfoInspect` | Current buffer | Show the provider order, selected provider, fold kinds, and range under the cursor when available. |
+| `:UfoAttach` / `:UfoDetach` | Current buffer | Start or stop managing the buffer. |
+| `:UfoEnableFold` / `:UfoDisableFold` | Current buffer | Resume and refresh provider ranges, or pause updates while keeping the buffer attached. |
+| `:UfoEnable` / `:UfoDisable` | Plugin | Enable or disable UFO across buffers. |
 
 ### API
 
-[ufo.lua](./lua/ufo.lua)
+Call public functions on `require('ufo')`. For example,
+`closeFoldsWith(1)` leaves the first fold level open, and
+`peekFoldedLinesUnderCursor(true)` enters the preview and returns its window
+ID if the cursor is on a closed fold. See `:help nvim-ufo-api` for range
+coordinates and return values when writing a provider. [Annotated Lua API](./lua/ufo.lua)
 
 ### Highlight groups
 
@@ -346,11 +271,8 @@ require('ufo').setup({
         }
     },
     provider_selector = function(bufnr, filetype, buftype)
-        -- if you prefer treesitter provider rather than lsp,
-        -- return ftMap[filetype] or {'treesitter', 'indent'}
+        -- An unlisted filetype uses the default LSP/indent chain.
         return ftMap[filetype]
-
-        -- refer to ./doc/example.lua for detail
     end
 })
 vim.keymap.set('n', 'zR', require('ufo').openAllFolds)
@@ -360,8 +282,7 @@ vim.keymap.set('n', 'zm', require('ufo').closeFoldsWith) -- closeAllFolds == clo
 vim.keymap.set('n', 'K', function()
     local winid = require('ufo').peekFoldedLinesUnderCursor()
     if not winid then
-        -- choose one of coc.nvim and nvim lsp
-        vim.fn.CocActionAsync('definitionHover') -- coc.nvim
+        -- For coc.nvim, use vim.fn.CocActionAsync('definitionHover') here.
         vim.lsp.buf.hover()
     end
 end)
@@ -369,7 +290,7 @@ end)
 
 ### Customize fold text
 
-Adding number suffix of folded lines instead of the default ellipsis, here is the example:
+This handler adds the number of hidden lines to the fold header.
 
 <p align="center">
     <img width="864px" src=https://user-images.githubusercontent.com/17562139/174121926-e90a962d-9fc9-428a-bd53-274ed392c68d.png>

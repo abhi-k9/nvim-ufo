@@ -66,12 +66,16 @@ function Fold.update(bufnr)
         end
         return promise.resolve()
     end
+    -- A hidden buffer can already have current ranges. Try applying them before
+    -- asking a provider to compute the same buffer version again.
     if fb.status == 'pending' and manager:applyFoldRanges(bufnr) ~= -1 then
         fb.status = 'start'
         return promise.resolve()
     end
 
     local changedtick, ft, bt = fb:changedtick(), fb:filetype(), fb:buftype()
+    -- The token identifies this request even when two requests have the same
+    -- changedtick (for example, when an LSP client attaches mid-request).
     local request = {}
     fb.currentRequest = request
 

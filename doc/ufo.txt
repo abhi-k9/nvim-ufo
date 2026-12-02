@@ -1,17 +1,122 @@
-*ufo.txt*
-*nvimufo.txt*
-*nvim-ufo.txt*
+*ufo.txt*   Folding ranges and previews for Neovim
+*nvimufo.txt* *nvim-ufo.txt* *ufo*
 
-type `gf` or `CTRL-W gf` under the PATH value :)
+Getting started                                            |nvim-ufo-setup|
+Choosing providers                                     |nvim-ufo-providers|
+Commands and troubleshooting                            |nvim-ufo-commands|
+Lua API                                                      |nvim-ufo-api|
+Configuration and examples                         |nvim-ufo-default-config|
 
-`URL`: https://github.com/kevinhwang91/nvim-ufo
+==============================================================================
+Getting started                                               *nvim-ufo-setup*
 
-`PATH`: ../README.md
+Install abhi-k9/nvim-ufo and kevinhwang91/promise-async. In your Neovim
+configuration, run this after the plugins are on 'runtimepath'. >lua
 
-`PATH`: ../lua/ufo/config.lua |nvim-ufo-default-config|
+    local ufo = require('ufo')
+    vim.o.foldenable = true
+    vim.o.foldlevel = 99
+    vim.o.foldlevelstart = 99
+    ufo.setup()
+    vim.keymap.set('n', 'zM', ufo.closeAllFolds)
+    vim.keymap.set('n', 'zR', ufo.openAllFolds)
+    vim.keymap.set('n', '<leader>p', function()
+        ufo.peekFoldedLinesUnderCursor()
+    end)
+<
+Open a file with nested code and press zM. With the cursor on a closed fold,
+press <leader>p to peek inside. Press <Tab> to enter the preview. Move to a
+line and press <CR> to jump there, or q to dismiss the preview. Use [f and ]f
+in either window to preview the parent or child fold.
 
-`PATH`: ../lua/ufo.lua |nvim-ufo-api|
+UFO installs manual folds in eligible windows. The zM and zR mappings above
+preserve 'foldlevel' so that refreshing the ranges keeps open folds visible.
+Use |zc| and |zo| for individual folds. Splits share provider ranges and keep
+their own open and closed folds.
 
-`PATH`: ../doc/example.lua |nvim-ufo-example|
+==============================================================================
+Choosing providers                                        *nvim-ufo-providers*
 
-vim:ft=help
+The default order is LSP followed by indentation. The LSP provider uses an
+attached client with folding support. Tree-sitter needs a parser and folding
+queries for the language. The marker provider reads 'foldmarker'.
+
+To choose a chain by filetype, pass a selector in your setup call. >lua
+
+    require('ufo').setup({
+        provider_selector = function(bufnr, filetype, buftype)
+            if filetype == 'lua' then return {'treesitter', 'indent'} end
+            if filetype == 'git' then return '' end
+            -- Returning nil selects the default chain for other filetypes.
+        end,
+    })
+<
+You can also set provider_selector to a list for all buffers. Each entry is a
+built-in provider name or a function taking a buffer number and returning
+ranges or a promise of ranges. An empty result {} means the provider found
+zero folds and completes the request. To try the next provider, raise
+error('UfoFallbackException') or reject the promise with that string. Other
+errors propagate. See |nvim-ufo-api| for the range format.
+
+==============================================================================
+Commands and troubleshooting                               *nvim-ufo-commands*
+
+:UfoInspect                                                      *:UfoInspect*
+    Show the current buffer's status, configured providers and selected
+    provider. Fold kinds and the cursor range appear when available. In a
+    native diff or marker window, inspection reports the fold method.
+
+:UfoEnableFold / :UfoDisableFold            *:UfoEnableFold* *:UfoDisableFold*
+    Resume provider updates and request fresh ranges, or pause updates for
+    the current buffer. Both commands keep the buffer attached.
+
+:UfoAttach / :UfoDetach                              *:UfoAttach* *:UfoDetach*
+    Attach or detach the current buffer. Use :UfoAttach to manage a buffer
+    again after explicitly detaching it.
+
+:UfoEnable / :UfoDisable                             *:UfoEnable* *:UfoDisable*
+    Enable or disable the plugin across buffers.
+
+If no folds appear, run :UfoInspect in the affected window. A status of
+"stop" means updates are paused. A status of "pending" means UFO has ranges
+waiting to be applied. Return to Normal mode in a window displaying the
+buffer and check :setlocal foldenable? foldmethod?. Windows with folding
+disabled or with 'foldmethod' set to "diff" or "marker" keep native folding.
+
+==============================================================================
+Lua API                                                         *nvim-ufo-api*
+
+Call these functions on require('ufo').
+
+getFolds(bufnr, providerName)
+    Query one named provider for an attached buffer. LSP returns a promise.
+    A range has zero-based, inclusive startLine and endLine fields and an
+    optional kind. For example, {startLine = 0, endLine = 2} spans lines 1
+    through 3 in the editor.
+
+applyFolds(bufnr, ranges)
+    Apply resolved ranges synchronously to eligible windows showing the
+    attached buffer. Returns an updated window ID, or -1 if no window was
+    updated.
+
+peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
+    Return the preview window ID on success, or nil if no preview opens.
+    Pass true to enter the preview. The next line after the fold is included
+    by default.
+
+closeFoldsWith([level])
+    Close folds deeper than level while preserving 'foldlevel'. A mapping
+    uses the command count when level is omitted. Zero closes all folds.
+
+==============================================================================
+Configuration and examples                           *nvim-ufo-default-config*
+                                                            *nvim-ufo-example*
+
+Place the cursor on a path and use |gf| to open it from this help file.
+
+    ../README.md                  Installation, options and preview mappings
+    ../lua/ufo/config.lua         Default values
+    ../lua/ufo.lua                Public functions and parameter annotations
+    ../doc/example.lua            Per-filetype providers and fold text recipes
+
+vim:tw=78:ts=8:noet:ft=help:norl:

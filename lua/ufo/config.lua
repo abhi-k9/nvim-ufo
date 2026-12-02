@@ -50,16 +50,15 @@ local Config = {}
 ---| 'lsp'
 ---| 'treesitter'
 ---| 'indent'
+---| 'marker'
 
 ---
 ---@param bufnr number
 ---@param filetype string file type
 ---@param buftype string buffer type
----@return UfoProviderEnum|string[]|function|nil
----return a string type use ufo providers
----return a string in a table like a string type
----return empty string '' will disable any providers
----return `nil` will use default value {'lsp', 'indent'}
+---@return UfoProviderEnum|''|(UfoProviderEnum|function)[]|function|nil
+---Return a single provider or a list in fallback order. An empty string
+---disables providers for the buffer. Nil selects the default LSP/indent chain.
 ---@diagnostic disable-next-line: unused-function, unused-local
 function Config.provider_selector(bufnr, filetype, buftype) end
 
