@@ -148,6 +148,8 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     end
     local applied = -1
     local firstApply = not fb.scanned
+    -- A skipped window may still contain folds from an older provider result.
+    -- Keep its last applied ranges to match closed folds when it becomes eligible.
     local visibleRanges = {}
     for _, id in ipairs(windows or {winid}) do
         visibleRanges[id] = fb.windowRanges[id]

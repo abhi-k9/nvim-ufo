@@ -100,24 +100,24 @@ function M.detach(bufnr)
     require('ufo.main').detach(bufnr)
 end
 
----Enable to get folds and update them at once
+---Resume provider updates and request fresh ranges for this buffer.
 ---@param bufnr? number buffer number, current buffer by default
----@return string|'start'|'pending'|'stop' status
+---@return string previousStatus Previous fold status, or an empty string if unattached.
 function M.enableFold(bufnr)
     return require('ufo.main').enableFold(bufnr)
 end
 
----Disable to get folds
+---Pause provider updates while keeping the buffer attached.
 ---@param bufnr? number buffer number, current buffer by default
----@return string|'start'|'pending'|'stop' status
+---@return string previousStatus Previous fold status, or an empty string if unattached.
 function M.disableFold(bufnr)
     return require('ufo.main').disableFold(bufnr)
 end
 
----Get foldingRange from the ufo internal providers by name
+---Request ranges from a single built-in provider for an attached buffer.
 ---@param bufnr number
----@param providerName string|'lsp'|'treesitter'|'indent'
----@return UfoFoldingRange[]|Promise
+---@param providerName UfoProviderEnum|string
+---@return UfoFoldingRange[]|Promise|nil
 function M.getFolds(bufnr, providerName)
     if type(bufnr) == 'string' and type(providerName) == 'number' then
         --TODO signature is changed (swap parameters), notify deprecated in next released
@@ -129,9 +129,8 @@ function M.getFolds(bufnr, providerName)
     return func(bufnr)
 end
 
----Apply foldingRange at once.
----ufo always apply folds asynchronously, this function can apply folds synchronously.
----Note: Get ranges from 'lsp' provider is asynchronous.
+---Apply resolved ranges synchronously to eligible windows showing the buffer.
+---Await an asynchronous provider before passing its ranges here.
 ---@param bufnr number
 ---@param ranges UfoFoldingRange[]
 ---@return number winid return the winid if successful, otherwise return -1

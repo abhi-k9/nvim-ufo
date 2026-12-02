@@ -30,6 +30,8 @@ function Provider:requestFoldingRange(providers, bufnr)
     if log.isEnabled('debug') then
         s = uv.hrtime()
     end
+    -- A resolved empty range list clears existing provider folds. Only a
+    -- fallback rejection advances the chain to the next provider.
     local function request(index)
         local selected = providers[index]
         return promise(function(resolve)
