@@ -37,7 +37,7 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               curl -fsSL --retry 3 "$release/nvim-win64.zip" -o nvim.zip
-              unzip -q nvim.zip
+              pwsh -NoProfile -Command "Expand-Archive -LiteralPath nvim.zip -DestinationPath ."
               cygpath -w "$PWD/nvim-win64/bin" >> "$GITHUB_PATH"
               ;;
             macOS|Linux)
