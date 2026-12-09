@@ -7,11 +7,20 @@ permissions:
 
 jobs:
   headless:
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-22.04]
         neovim: [v0.7.2, v0.11.5, v0.12.6]
+        include:
+          - os: macos-26-intel
+            neovim: v0.12.6
+          - os: windows-2022
+            neovim: v0.12.6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -23,12 +32,39 @@ jobs:
         env:
           VERSION: ${{ matrix.neovim }}
         run: |
-          asset=nvim-linux-x86_64
-          if [[ "$VERSION" == v0.7.2 ]]; then asset=nvim-linux64; fi
-          curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/$VERSION/$asset.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$asset/bin" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          release="https://github.com/neovim/neovim/releases/download/$VERSION"
+          case "$RUNNER_OS" in
+            Windows)
+              curl -fsSL --retry 3 "$release/nvim-win64.zip" -o nvim.zip
+              pwsh -NoProfile -Command "Expand-Archive -LiteralPath nvim.zip -DestinationPath ."
+              cygpath -w "$PWD/nvim-win64/bin" >> "$GITHUB_PATH"
+              ;;
+            macOS|Linux)
+              asset=nvim-linux-x86_64
+              if [[ "$RUNNER_OS" == macOS ]]; then asset="nvim-macos-$(uname -m)"; fi
+              if [[ "$VERSION" == v0.7.2 ]]; then asset=nvim-linux64; fi
+              curl -fsSL --retry 3 "$release/$asset.tar.gz" | tar -xz
+              echo "$PWD/$asset/bin" >> "$GITHUB_PATH"
+              ;;
+          esac
       - name: Run headless tests
         run: |
           for suite in tests/*.lua; do
             nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c "luafile $suite"
+          done
+      - name: Check out PR base for comparison
+        if: matrix.neovim == 'v0.12.6'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: deps/base
+      - name: Measure post-edit fold application
+        if: matrix.neovim == 'v0.12.6'
+        run: |
+          nvim --version | head -3
+          # Counterbalance process order on the same runner (ABBA, BAAB).
+          for plugin in deps/base . . deps/base . deps/base deps/base .; do
+            echo "Plugin $plugin"
+            nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/split-folds.lua'
           done
