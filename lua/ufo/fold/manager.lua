@@ -227,10 +227,10 @@ function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply
     end
     -- Buffer extmarks can only describe one window's fold state.
     local fromWindow = not closed
-    if fromWindow then
-        closed = driver:takeClosedRanges()
-    end
     local previous = fb.windowRanges[winid] or fb.appliedRanges
+    if fromWindow then
+        closed = driver:takeClosedRanges(previous and #previous or 0)
+    end
     local changed = reconcileClosedRanges(closed, previous, fb.foldRanges)
     if isFirstApply and not manual then
         local ft = fb:filetype()

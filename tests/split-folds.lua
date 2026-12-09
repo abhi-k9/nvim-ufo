@@ -1,0 +1,80 @@
+local api = vim.api
+local ufo = require('ufo')
+
+local function snapshot(win)
+    return api.nvim_win_call(win, function()
+        return {cursor = api.nvim_win_get_cursor(0), view = vim.fn.winsaveview()}
+    end)
+end
+
+local function check(lineCount)
+    local buf = api.nvim_create_buf(true, false)
+    api.nvim_set_current_buf(buf)
+    local lines = {}
+    for i = 1, lineCount do lines[i] = ('line %d '):format(i) .. string.rep('x', 100) end
+    api.nvim_buf_set_lines(buf, 0, -1, true, lines)
+    ufo.attach(buf)
+    ufo.disableFold(buf)
+    vim.wo.foldlevel = 99
+    vim.wo.wrap = false
+    local left = api.nvim_get_current_win()
+    vim.cmd('vsplit')
+    local right = api.nvim_get_current_win()
+    local ranges = {{startLine = 30, endLine = 34}, {startLine = 30, endLine = 39}}
+    for row = 50, 160, 10 do
+        table.insert(ranges, {startLine = row, endLine = row + 4})
+    end
+    assert(ufo.applyFolds(buf, ranges) == right)
+    -- Start closed, then open different provider folds in each split.
+    for _, win in ipairs({left, right}) do
+        api.nvim_win_call(win, function()
+            vim.cmd('31foldclose | 31foldclose | 51foldclose')
+        end)
+    end
+    api.nvim_win_call(left, function()
+        vim.cmd('51foldopen') -- 51 is open only here
+        vim.cmd('172,178fold')
+        vim.fn.winrestview({lnum = 53, col = 62, topline = 48, leftcol = 42})
+    end)
+    vim.cmd('31foldopen | 31foldopen')
+    vim.cmd('182,186fold')
+    vim.fn.winrestview({lnum = 33, col = 60, topline = 28, leftcol = 40})
+    vim.cmd('redraw')
+    local leftBefore, rightBefore = snapshot(left), snapshot(right)
+
+    -- Edit inside the open nested fold. The same lines are hidden in the other split.
+    api.nvim_buf_set_text(buf, 32, 60, 32, 61, {'y'})
+    local updated = vim.deepcopy(ranges)
+    updated[2].endLine = 42
+    assert(ufo.applyFolds(buf, updated) == right)
+    vim.cmd('redraw')
+    assert(api.nvim_get_current_win() == right)
+    assert(vim.deep_equal(leftBefore, snapshot(left)), 'inactive split cursor or viewport changed')
+    assert(vim.deep_equal(rightBefore, snapshot(right)), 'active split cursor or viewport changed')
+    assert(vim.fn.foldlevel(43) == 1 and vim.fn.foldclosed(31) == -1)
+    assert(vim.fn.foldclosedend(51) == 55 and vim.fn.foldclosedend(182) == 186)
+    assert(vim.fn.foldlevel(172) == 0)
+    api.nvim_win_call(left, function()
+        assert(vim.fn.foldclosedend(31) == 43 and vim.fn.foldclosed(51) == -1)
+        assert(vim.fn.foldclosedend(172) == 178 and vim.fn.foldlevel(182) == 0)
+        vim.cmd('31foldopen')
+        assert(vim.fn.foldclosedend(31) == 35, 'closed child sharing the outer header was lost')
+    end)
+    api.nvim_win_close(right, false)
+    api.nvim_buf_delete(buf, {force = true})
+end
+
+local function run()
+    ufo.setup({provider_selector = function() return '' end})
+    check(200)
+    check(2000)
+    ufo.disable()
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+    io.stderr:write(err, '\n')
+    vim.cmd('cquit 1')
+end
+print('Split edit regression checks passed')
+vim.cmd('qa!')
