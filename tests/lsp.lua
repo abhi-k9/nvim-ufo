@@ -65,6 +65,7 @@ local function run()
     waitFor(first, 'lsp')
     assert(fold.get(second).selectedProvider == 'indent' and requests[#requests] == first)
     if vim.fn.exists('##LspDetach') == 1 then
+        -- Neovim fires LspDetach before removing the client from the registry.
         api.nvim_exec_autocmds('LspDetach', {buffer = first})
         attached[first] = nil
     else

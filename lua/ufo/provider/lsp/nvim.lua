@@ -75,12 +75,13 @@ function NvimClient.requestFoldingRange(bufnr, kind)
             return
         end
         local clients = getClients(bufnr)
+        -- Older Neovim releases have no LspAttach event to trigger another request.
+        -- Give the server one chance to attach before continuing to the next provider.
         if #clients == 0 and vim.fn.exists('##LspAttach') == 0 then
             await(utils.wait(500))
             clients = getClients(bufnr)
         end
-        -- TODO
-        -- How to get the highest priority for the client?
+        -- Use the first attached client that supports folding for this buffer.
         local client = clients[1]
         if not client then
             error('UfoFallbackException')

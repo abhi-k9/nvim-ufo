@@ -17,6 +17,8 @@ local signNames
 
 local function resetHighlightGroup()
     local termguicolors = vim.o.termguicolors
+    -- Resolve colors on first use. Replacing the cache on ColorScheme keeps
+    -- fold headers from reusing highlights from the previous theme.
     hlGroups = setmetatable({}, {
         __index = function(tbl, k)
             local ok, hl

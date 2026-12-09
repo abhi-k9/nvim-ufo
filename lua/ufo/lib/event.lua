@@ -15,7 +15,8 @@ function Event:off(name, listener)
     end
     for i = 1, #listeners do
         if listeners[i] == listener then
-            -- A provider may unregister itself while an event is being dispatched.
+            -- A provider can detach itself during emit(). Replace the registry
+            -- entry so the active loop still visits every remaining listener.
             local remaining = vim.list_slice(listeners)
             table.remove(remaining, i)
             self._collection[name] = #remaining > 0 and remaining or nil

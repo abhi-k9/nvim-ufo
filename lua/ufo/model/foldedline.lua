@@ -36,9 +36,8 @@ local function hashList(list)
 end
 
 function FoldedLine:validExtIds(o)
-    -- if type(o) ~= 'table' then
-    --     return false
-    -- end
+    -- The decorator uses the count and hash of neighboring extmark IDs to
+    -- detect changes to the highlights captured in this header.
     if not self.extIds or #self.extIds ~= #o then
         return false
     end
@@ -52,6 +51,8 @@ function FoldedLine:deleteExtmark()
 end
 
 function FoldedLine:updateVirtText(lnum, endLnum, virtText, extIds)
+    -- Anchor both ends at column zero, on the header and the last folded line.
+    -- range() reads those rows back as inclusive line numbers after edits.
     local opts = {
         id = self.id,
         end_row = endLnum - 1,

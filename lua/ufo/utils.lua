@@ -60,7 +60,8 @@ end
 
 ---
 ---@param bufnr number
----@return number, number[]?
+---@return number winid Current window if it shows the buffer, another match, or -1.
+---@return number[]? windows All matching windows when the buffer has multiple views.
 function M.getWinByBuf(bufnr)
     local curBufnr
     if not bufnr then
@@ -283,11 +284,13 @@ function M.isBufLoaded(bufnr)
     return type(bufnr) == 'number' and bufnr > 0 and api.nvim_buf_is_loaded(bufnr)
 end
 
----
+---Walk backward by screen rows to put line at its previous height in the window.
+---A closed fold takes one row. Wrapping and diff filler can add rows to a line.
 ---@param winid number
----@param line number
----@param lsizes number
----@return number, number
+---@param line number One-based source line.
+---@param lsizes number Desired number of screen rows above the line.
+---@return number topline
+---@return number topfill
 function M.evaluateTopline(winid, line, lsizes)
     local log = require('ufo.lib.log')
     local topline
@@ -316,7 +319,7 @@ function M.evaluateTopline(winid, line, lsizes)
     if not topline then
         topline = iStart
     end
-    -- extraOff lines is need to be showed near the topline
+    -- If the last step overshot, trim filler at the top of the window first.
     local topfill = lsizeObj:fillSize(topline)
     local extraOff = lsizeSum - len
     if extraOff > 0 then

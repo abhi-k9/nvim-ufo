@@ -1,11 +1,12 @@
 local api = vim.api
 local utils = require("ufo.utils")
 
----Export methods to the users, `require('ufo').method(...)`
+---Public API for configurations, mappings and other plugins. setup() supplies
+---the options before enable() loads the internal modules that consume them.
 ---@class Ufo
 local M = {}
 
----Peek the folded line under cursor, any motions in the normal window will close the floating window.
+---Preview the closed fold under the cursor. Moving the cursor in the source window closes the preview.
 ---@param enter? boolean enter the floating window, default value is false
 ---@param nextLineIncluded? boolean include the next line of last line of closed fold, default is true
 ---@return number? winid return the winid if successful, otherwise return nil
@@ -13,17 +14,17 @@ function M.peekFoldedLinesUnderCursor(enter, nextLineIncluded)
     return require('ufo.preview'):peekFoldedLinesUnderCursor(enter, nextLineIncluded)
 end
 
----Go to previous start fold. Neovim can't go to previous start fold directly, it's an extra motion.
+---Jump to the previous fold header. A count selects an earlier header.
 function M.goPreviousStartFold()
     require('ufo.action').goPreviousStartFold()
 end
 
----Go to previous closed fold. It's an extra motion.
+---Jump to the previous closed header in the current window, respecting the count.
 function M.goPreviousClosedFold()
     require('ufo.action').goPreviousClosedFold()
 end
 
----Go to next closed fold. It's an extra motion.
+---Jump to the next closed header in the current window, respecting the count.
 function M.goNextClosedFold()
     return require('ufo.action').goNextClosedFold()
 end
@@ -38,8 +39,7 @@ function M.openAllFolds()
     return require('ufo.action').openFoldsExceptKinds()
 end
 
----Close the folds with a higher level,
----Like execute `set foldlevel=level` but keep foldlevel
+---Close folds deeper than level while preserving the window's foldlevel setting.
 ---@param level? number fold level, `v:count` by default
 function M.closeFoldsWith(level)
     return require('ufo.action').closeFolds(level or vim.v.count)
@@ -120,7 +120,7 @@ end
 ---@return UfoFoldingRange[]|Promise|nil
 function M.getFolds(bufnr, providerName)
     if type(bufnr) == 'string' and type(providerName) == 'number' then
-        --TODO signature is changed (swap parameters), notify deprecated in next released
+        -- Older configurations pass the provider name before the buffer number.
         ---@deprecated
         ---@diagnostic disable-next-line: cast-local-type
         bufnr, providerName = providerName, bufnr
@@ -148,42 +148,25 @@ function M.setup(opts)
     M.enable()
 end
 
----------------------------------------setFoldVirtTextHandler---------------------------------------
-
 ---@class UfoFoldVirtTextHandlerContext
 ---@field bufnr number buffer for closed fold
 ---@field winid number window for closed fold
 ---@field text string text for the first line of closed fold
----@field get_fold_virt_text fun(lnum: number): UfoExtmarkVirtTextChunk[] a function to get virtual text by lnum
+---@field get_fold_kind fun(lnum?: number): string? Kind of a containing range. Defaults to the fold header.
+---@field get_fold_virt_text? fun(lnum: number): UfoExtmarkVirtTextChunk[] Available when enable_get_fold_virt_text is set.
 
 ---@class UfoExtmarkVirtTextChunk
 ---@field [1] string text
 ---@field [2] string|number highlight
 
----Set a fold virtual text handler for a buffer, will override global handler if it's existed.
----Ufo actually uses a virtual text with \`nvim_buf_set_extmark\` to overlap the first line of closed fold
----run \`:h nvim_buf_set_extmark | call search('virt_text')\` for detail.
----Return `{}` will not render folded line but only keep a extmark for providers.
----@diagnostic disable: undefined-doc-param
----Detail for handler function:
----@param virtText UfoExtmarkVirtTextChunk[] contained text and highlight captured by Ufo, export to caller
----@param lnum number first line of closed fold, like \`v:foldstart\` in foldtext()
----@param endLnum number last line of closed fold, like \`v:foldend\` in foldtext()
----@param width number text area width, exclude foldcolumn, signcolumn and numberwidth
----@param truncate fun(str: string, width: number): string truncate the str to become specific width,
----return width of string is equal or less than width (2nd argument).
----For example: '1': 1 cell, '你': 2 cells, '2': 1 cell, '好': 2 cells
----truncate('1你2好', 1) return '1'
----truncate('1你2好', 2) return '1'
----truncate('1你2好', 3) return '1你'
----truncate('1你2好', 4) return '1你2'
----truncate('1你2好', 5) return '1你2'
----truncate('1你2好', 6) return '1你2好'
----truncate('1你2好', 7) return '1你2好'
----@param ctx UfoFoldVirtTextHandlerContext the context used by ufo, export to caller
+---A handler receives the captured header chunks, one-based inclusive line numbers
+---and the text area's width in screen cells. truncate(text, width) returns the
+---longest prefix that fits. For example, truncate('你a', 2) returns '你'.
+---@alias UfoFoldVirtTextHandler fun(virtText: UfoExtmarkVirtTextChunk[], lnum: number, endLnum: number, width: number, truncate: fun(str: string, width: number): string, ctx: UfoFoldVirtTextHandlerContext): UfoExtmarkVirtTextChunk[]
 
----@alias UfoFoldVirtTextHandler fun(virtText: UfoExtmarkVirtTextChunk[], lnum: number, endLnum: number, width: number, truncate: fun(str: string, width: number), ctx: UfoFoldVirtTextHandlerContext): UfoExtmarkVirtTextChunk[]
-
+---Override the global fold text handler for one buffer. Return text/highlight
+---pairs to display on the header. An empty list keeps the range extmark and
+---omits the custom header text.
 ---@param bufnr number
 ---@param handler UfoFoldVirtTextHandler
 function M.setFoldVirtTextHandler(bufnr, handler)
@@ -191,8 +174,5 @@ function M.setFoldVirtTextHandler(bufnr, handler)
     utils.validate('handler', handler, 'function')
     require('ufo.decorator'):setVirtTextHandler(bufnr, handler)
 end
-
----@diagnostic disable: undefined-doc-param
----------------------------------------setFoldVirtTextHandler---------------------------------------
 
 return M

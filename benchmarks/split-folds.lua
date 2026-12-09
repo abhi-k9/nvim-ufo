@@ -27,6 +27,8 @@ local function measure(lines, count, windows)
     assert(ufo.applyFolds(buf, ranges()) == win)
     for i = 1, 121 do
         api.nvim_buf_set_text(buf, 1, 0, 1, 1, {i % 2 == 0 and 'a' or 'b'})
+        -- Build the provider result before timing. The public apply call includes
+        -- finding eligible windows and recovering the folds closed in each.
         local update = ranges()
         local start = vim.uv.hrtime()
         local applied = ufo.applyFolds(buf, update)

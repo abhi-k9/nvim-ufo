@@ -159,6 +159,8 @@ function FloatWin:getBufnr()
     if utils.isBufLoaded(rawget(self, 'bufnr')) then
         return self.bufnr
     end
+    -- The preview, header and scrollbar each own a named scratch buffer.
+    -- Closing their windows hides the buffers for reuse on the next peek.
     local bufnr = fn.bufnr('^' .. self.bufferName .. '$')
     if bufnr > 0 then
         self.bufnr = bufnr

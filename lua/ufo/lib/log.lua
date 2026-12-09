@@ -1,4 +1,5 @@
---- Singleton
+---Read UFO_LOG at startup. Formatting provider results can be expensive, so
+---each logging method checks the level before inspecting its arguments.
 ---@class UfoLog
 ---@field trace fun(...)
 ---@field debug fun(...)

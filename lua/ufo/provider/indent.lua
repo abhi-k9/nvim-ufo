@@ -104,6 +104,8 @@ function Indent.getFolds(bufnr)
         end
     end
 
+    -- Keep the previous nonblank line as a possible header. An indent pushes it
+    -- onto the stack and a dedent finishes the intervening folds.
     local lastLnum = 1
     local lastLevel = levels[1]
     for i, level in ipairs(levels) do
@@ -161,9 +163,9 @@ function Indent:createEvents()
         local ib = self:getBuffer(bufnr)
         if ib then
             ib.levels = ib.buf:handleLinesChanged(ib.levels, firstLine, lastLine, lastLineUpdated)
-            -- May become fallback provider, compare the version with changedtick to remove
+            -- After another provider takes over, stop maintaining this cache
+            -- once enough edits and time have passed since its last request.
             if changedtick > ib.version + 20 then
-                -- 20s interval
                 if uv.hrtime() - ib.hrtime > 20 * 1e9 then
                     self:removeBuffer(bufnr)
                 end

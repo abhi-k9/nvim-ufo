@@ -28,6 +28,8 @@ function FoldingRange.sortRanges(ranges)
     if jit then
         return
     end
+    -- The Ex driver creates folds bottom-up. At a shared header, create
+    -- the shorter (inner) fold before its parent.
     table.sort(ranges, function(a, b)
         return a.startLine == b.startLine and a.endLine < b.endLine or a.startLine > b.startLine
     end)

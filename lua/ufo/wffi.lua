@@ -58,6 +58,8 @@ local function init()
     setmetatable(M, {__index = ffi})
     C = ffi.C
     utils = require('ufo.utils')
+    -- Match the Neovim C definition. linenr_T also determines the layout of
+    -- pos_T, which foldCreate receives by value.
     if utils.has08() then
         ffi.cdef([[
             typedef int32_t linenr_T;

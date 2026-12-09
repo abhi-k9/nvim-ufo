@@ -11,15 +11,15 @@ local render = require('ufo.render')
 ---@field buf UfoBuffer
 ---@field ns number
 ---@field status string|'start'|'pending'|'stop'
----@field version number
+---@field version number Buffer changedtick for foldRanges.
 ---@field currentRequest? table
 ---@field foldRanges UfoFoldingRange[]
 ---@field foldedLines table<number, UfoFoldedLine|boolean> A list of UfoFoldedLine or boolean
 ---@field foldedLineCount number
 ---@field providers table
----@field windowRanges table<number, UfoFoldingRange[]>
----@field appliedRanges? UfoFoldingRange[]
----@field soloWindow? number
+---@field windowRanges table<number, UfoFoldingRange[]> Last provider ranges applied in each visible window, keyed by winid.
+---@field appliedRanges? UfoFoldingRange[] Most recent result applied to at least one window.
+---@field soloWindow? number Window whose closed ranges can be recovered from buffer extmarks.
 ---@field scanned boolean
 ---@field selectedProvider string
 local FoldBuffer = setmetatable({}, buffer)
@@ -214,7 +214,7 @@ end
 ---
 ---@param lnum number
 ---@param endLnum number
----@param virtText? string
+---@param virtText? UfoExtmarkVirtTextChunk[]
 ---@param namespaces? number[]
 ---@return boolean
 function FoldBuffer:closeFold(lnum, endLnum, virtText, namespaces)
@@ -239,32 +239,5 @@ function FoldBuffer:closeFold(lnum, endLnum, virtText, namespaces)
     fl:updateVirtText(lnum, endLnum, virtText, extIds)
     return true
 end
-
---#region
--- function FoldBuffer:scanFoldedRanges(winid, s, e)
---     local res = {}
---     local stack = {}
---     s, e = s or 1, e or self:lineCount()
---     utils.winCall(winid, function()
---         for i = s, e do
---             local skip = false
---             while #stack > 0 and i >= stack[#stack] do
---                 local endLnum = table.remove(stack)
---                 cmd(endLnum .. 'foldclose')
---                 skip = true
---             end
---             if not skip then
---                 local endLnum = utils.foldClosedEnd(winid, i)
---                 if endLnum ~= -1 then
---                     table.insert(stack, endLnum)
---                     table.insert(res, {i - 1, endLnum - 1})
---                     cmd(i .. 'foldopen')
---                 end
---             end
---         end
---     end)
---     return res
--- end
---#endregion
 
 return FoldBuffer

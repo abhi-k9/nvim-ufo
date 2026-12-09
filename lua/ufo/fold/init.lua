@@ -159,6 +159,8 @@ updateFoldDebounced = (function()
             onlyPending and fb.status ~= 'pending' or fb.status == 'stop' then
             return
         end
+        -- All buffers share this timer. Deliver the previous buffer's edit before
+        -- replacing the pending arguments with those of the newly active buffer.
         if lastBufnr ~= bufnr then
             debounced:flush()
         end
@@ -184,12 +186,8 @@ local function handleDiffMode(winid, new, old)
         if fb then
             fb:resetFoldedLines(true)
 
-            -- TODO
-            -- buffer go back normal mode from diff mode will disable `foldenable` if the foldmethod was
-            -- `manual` before entering diff mode. Unfortunately, foldmethod will always be `manual` if
-            -- enable ufo, `foldenable` will be disabled.
-
-            -- `set foldenable` forcedly, feel free to open an issue if ufo is evil.
+            -- Leaving diff mode can disable folding when the old method was manual.
+            -- Let Neovim finish restoring the window options before re-enabling it.
             promise.resolve():thenCall(function()
                 if utils.isWinValid(winid) and vim.wo[winid].foldmethod == 'manual' then
                     utils.winCall(winid, function()

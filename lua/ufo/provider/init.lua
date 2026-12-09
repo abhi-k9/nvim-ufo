@@ -60,6 +60,8 @@ function Provider:requestFoldingRange(providers, bufnr)
 end
 
 function Provider:initialize()
+    -- Resolve built-in provider names on first use so an indentation-only
+    -- configuration never needs to load the LSP or Tree-sitter providers.
     self.modules = setmetatable({}, {
         __index = function(t, k)
             local ok, res = pcall(require, self.modulePathPrefix .. k)

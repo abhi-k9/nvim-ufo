@@ -12,6 +12,8 @@ function LSP:hasInitialized()
 end
 
 function LSP:initialize()
+    -- The first fold request can precede client startup. Give Coc and the
+    -- native client a chance to initialize before selecting the adapter.
     return utils.wait(1500):thenCall(function()
         local cocInitlized = vim.g.coc_service_initialized
         local module

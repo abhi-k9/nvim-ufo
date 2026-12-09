@@ -3,6 +3,9 @@
 nvim-ufo finds foldable ranges in a buffer, highlights closed fold headers, and lets you
 preview hidden lines before deciding which fold to open.
 
+To run the plugin from a checkout, trace a fold update, or run the tests, see the
+[contributor guide](CONTRIBUTING.md).
+
 <https://user-images.githubusercontent.com/17562139/173796287-9842fb3a-37c2-47fb-8968-6e7600c0fcef.mp4>
 
 To use the fold column icons from the demo, choose a font with these glyphs.

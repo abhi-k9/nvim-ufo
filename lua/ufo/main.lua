@@ -134,6 +134,8 @@ function M.enable()
     table.insert(disposables, decorator:initialize(ns))
     table.insert(disposables, fold:initialize(ns))
     table.insert(disposables, preview:initialize(ns))
+    -- Startup attaches buffers already visible in windows. Their BufAttach listeners
+    -- must be registered before the buffer manager starts.
     table.insert(disposables, bufmanager:initialize())
     enabled = true
     return true

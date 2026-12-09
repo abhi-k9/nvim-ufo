@@ -17,6 +17,8 @@ function M.goPreviousStartFold()
     local curLnum = getCurLnum()
     cmd('norm! m`')
     local previousLnum
+    -- zk moves to a fold end. Walk forward from its enclosing header to collect
+    -- the fold starts before the cursor, then consume them in reverse for a count.
     local previousLnumList = {}
     while cnt > 0 do
         cmd([[keepj norm! zk]])
@@ -154,10 +156,8 @@ function M.closeFolds(level)
                     end
                 end
             else
-                --TODO
-                -- (#184)
-                --`%foldclose!` doesn't close all folds for window
-                --endLnum may return -1, look like upstream issue.
+                -- Neovim can leave a fold open after %foldclose! (#184).
+                -- A missing end is -1, so only jump when the walk moves forward.
                 if lnum < endLnum then
                     lnum = endLnum
                 end
