@@ -63,7 +63,8 @@ jobs:
         if: matrix.neovim == 'v0.12.6'
         run: |
           nvim --version | head -3
-          for plugin in deps/base .; do
+          # Counterbalance process order on the same runner (ABBA, BAAB).
+          for plugin in deps/base . . deps/base . deps/base deps/base .; do
             echo "Plugin $plugin"
             nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/split-folds.lua'
           done

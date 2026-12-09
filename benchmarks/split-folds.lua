@@ -35,7 +35,8 @@ local function measure(lines, count, windows)
         if i > 20 then table.insert(times, elapsed) end
     end
     table.sort(times)
-    print(('%d rows, %d folds, %d window(s): %.3f ms'):format(lines, count, windows, times[51]))
+    io.stdout:write(('%d rows, %d folds, %d window(s): %.3f ms\n'):format(lines, count, windows, times[51]))
+    io.stdout:flush()
     if windows == 2 then vim.cmd('close') end
     api.nvim_buf_delete(buf, {force = true})
 end

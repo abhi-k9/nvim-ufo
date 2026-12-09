@@ -30,6 +30,13 @@ local FoldDriver
 local FoldDriverBase = {}
 FoldDriverBase.__index = FoldDriverBase
 
+local function takeClosedAt(line, closed)
+    while vim.fn.foldclosed(line) == line do
+        table.insert(closed, {line - 1, vim.fn.foldclosedend(line) - 1})
+        cmd(('silent keepjumps %dfoldopen'):format(line))
+    end
+end
+
 -- Read window-local state immediately before rebuilding the folds. Opening each
 -- closed level reveals nested folds, including levels that share a header.
 function FoldDriverBase:takeClosedRanges(previousRangeCount)
@@ -39,27 +46,24 @@ function FoldDriverBase:takeClosedRanges(previousRangeCount)
     end
     local lineCount = vim.api.nvim_buf_line_count(0)
     -- A foldclosed() probe is cheaper than a Normal-mode motion. Scan only
-    -- when the last provider result suggests at most 32 rows per fold start.
-    local scanRows = lineCount <= previousRangeCount * 32
-    if not scanRows then
-        vim.api.nvim_win_set_cursor(0, {1, 0})
+    -- when the last provider result suggests at most 32 rows per range.
+    if lineCount <= previousRangeCount * 32 then
+        for line = 1, lineCount do
+            takeClosedAt(line, closed)
+        end
+        return closed
     end
+
+    vim.api.nvim_win_set_cursor(0, {1, 0})
     local line = 1
-    while line <= lineCount do
-        while vim.fn.foldclosed(line) == line do
-            table.insert(closed, {line - 1, vim.fn.foldclosedend(line) - 1})
-            cmd(('silent keepjumps %dfoldopen'):format(line))
+    while true do
+        takeClosedAt(line, closed)
+        cmd('silent keepjumps normal! zj')
+        local nextLine = vim.api.nvim_win_get_cursor(0)[1]
+        if nextLine <= line then
+            break
         end
-        if scanRows then
-            line = line + 1
-        else
-            cmd('silent keepjumps normal! zj')
-            local nextLine = vim.api.nvim_win_get_cursor(0)[1]
-            if nextLine <= line then
-                break
-            end
-            line = nextLine
-        end
+        line = nextLine
     end
     return closed
 end
