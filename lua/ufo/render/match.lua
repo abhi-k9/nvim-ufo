@@ -10,6 +10,8 @@ local M = {}
 function M.mapHighlightsByLnum(winid, lnum, endLnum)
     local res = {}
     for _, m in pairs(fn.getmatches(winid)) do
+        -- Patterns can run against the preview text as written. Positional matches
+        -- use source line numbers and need an offset into the scratch buffer.
         if m.pattern then
             table.insert(res, m)
         else

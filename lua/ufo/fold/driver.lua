@@ -8,7 +8,8 @@ local function convertToFoldRanges(ranges, closed)
         closedEnds[r[1]] = closedEnds[r[1]] or {}
         closedEnds[r[1]][r[2]] = true
     end
-    -- just check the last range only to filter out same ranges
+    -- Closed ranges are created in a second pass after restoring foldlevel.
+    -- Convert the remaining inclusive provider rows to native line numbers here.
     local lastStartLine, lastEndLine
     local foldRanges = {}
     local minLines = vim.wo.foldminlines
@@ -98,8 +99,8 @@ end
 
 ---
 ---@param winid number
----@param ranges UfoFoldingRange
----@param closed number[][]
+---@param ranges UfoFoldingRange[]
+---@param closed number[][] Zero-based inclusive pairs to recreate as closed folds.
 function FoldDriverFFI:createFolds(winid, ranges, closed)
     utils.winCall(winid, function()
         local wo = vim.wo
@@ -127,8 +128,8 @@ end
 
 ---
 ---@param winid number
----@param ranges UfoFoldingRange
----@param closed number[][]
+---@param ranges UfoFoldingRange[]
+---@param closed number[][] Zero-based inclusive pairs to recreate as closed folds.
 function FoldDriverNonFFI:createFolds(winid, ranges, closed)
     utils.winCall(winid, function()
         local level = vim.wo.foldlevel

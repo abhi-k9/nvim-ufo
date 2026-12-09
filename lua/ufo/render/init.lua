@@ -9,6 +9,8 @@ local utils = require('ufo.utils')
 
 local M = {}
 
+-- Each slot represents one source byte. All bytes in a concealed span point
+-- back to its first column so captureVirtText emits the replacement only once.
 local function fillSlots(marks, len, concealLevel)
     local res = {}
     local prioritySlots = {}

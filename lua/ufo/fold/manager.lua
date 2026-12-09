@@ -129,13 +129,15 @@ end
 ---@param bufnr number
 ---@param ranges? UfoFoldingRange[]
 ---@param manual? boolean
----@return number
+---@return number winid A window that received the ranges, or -1 if none did.
 function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     local fb = self:get(bufnr)
     if not fb then
         return -1
     end
     local changedtick = fb:changedtick()
+    -- Save a provider result even when no window can accept it. A later
+    -- BufWinEnter can reuse these ranges while the changedtick matches.
     if ranges then
         fb.foldRanges = ranges
         fb.version = changedtick

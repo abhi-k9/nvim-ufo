@@ -57,6 +57,8 @@ function ScrollBar:update()
         barPos = self.height - barSize + 1
     end
 
+    -- With a right border, position just the thumb over it. A borderless
+    -- preview uses a full-height track with a highlighted run of cells.
     if self:borderHasRightLine() then
         local wopts = self:build()
         wopts.height = math.max(1, barSize)

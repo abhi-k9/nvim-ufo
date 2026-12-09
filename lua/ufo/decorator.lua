@@ -27,6 +27,8 @@ local render = require('ufo.render')
 ---@field disposables UfoDisposable[]
 local Decorator = {}
 
+-- Collect visible rows during on_line. on_end uses the gaps between rows
+-- and native fold bounds to reconcile the cached headers for this redraw.
 local collection
 local bufnrSet
 local namespaces

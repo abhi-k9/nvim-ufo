@@ -27,8 +27,8 @@ end
 
 ---
 ---@param bufnr number
----@param startRange number
----@param endRange number
+---@param startRange number[] Zero-based source row and byte column.
+---@param endRange number[] Zero-based end row and exclusive byte column.
 ---@param hlGroups? table<number|string, table>
 ---@return table
 function M.getHighlightsByRange(bufnr, startRange, endRange, hlGroups)
@@ -39,6 +39,8 @@ function M.getHighlightsByRange(bufnr, startRange, endRange, hlGroups)
     local res = {}
     local row, col = startRange[1], startRange[2]
     local endRow, endCol = endRange[1], endRange[2]
+    -- Injected languages have their own highlight queries. Clip their captures
+    -- to the requested portion of the source before handing them to the renderer.
     data.tree:for_each_tree(function(tstree, tree)
         if not tstree then
             return

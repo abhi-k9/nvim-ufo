@@ -22,6 +22,8 @@ function Debounce:new(fn, wait, leading)
 
     local o = setmetatable({}, self)
     o.timer = nil
+    -- A libuv timer fires outside the editor loop. Schedule the callback so
+    -- it can safely read buffers and update folds.
     o.fn = vim.schedule_wrap(fn)
     o.args = nil
     o.wait = wait

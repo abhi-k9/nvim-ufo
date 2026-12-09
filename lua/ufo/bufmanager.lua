@@ -13,6 +13,7 @@ local utils = require('ufo.utils')
 local BufferManager = {}
 
 local function attach(self, bufnr)
+    -- An explicit detach survives BufWinEnter until the user attaches the buffer again.
     if not self.buffers[bufnr] and not self.bufDetachSet[bufnr] then
         local buf = buffer:new(bufnr)
         self.buffers[bufnr] = buf

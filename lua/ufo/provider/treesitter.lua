@@ -117,7 +117,7 @@ local function iterFoldMatches(bufnr, parser, root, rootLang)
                 nType = getNodesType(nodes)
                 node = MetaNode:new(m.range, nType)
             elseif type(nodes) ~= 'table' then
-                -- old behaviou before 0.11
+                -- Before Neovim 0.11 a capture directly held its node.
                 node = nodes
             elseif #nodes == 1 then
                 node = nodes[1]
@@ -129,7 +129,7 @@ local function iterFoldMatches(bufnr, parser, root, rootLang)
             table.insert(matches, node)
         end
 
-        -- Add some predicates for testing
+        -- Older queries use #make-range! to span two named captures.
         local preds = q.info.patterns[pattern]
         if preds then
             for _, pred in pairs(preds) do
@@ -201,6 +201,7 @@ function Treesitter.getFolds(bufnr)
     for _, node in ipairs(matches) do
         if node.range then
             local start, _, stop, stop_col = node:range()
+            -- A node ending at column zero excludes that row. UFO endpoints are inclusive.
             if stop_col == 0 then
                 stop = stop - 1
             end

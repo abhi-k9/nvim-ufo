@@ -8,7 +8,7 @@ local api = vim.api
 ---@field bt string
 ---@field ft string
 ---@field _syntax string
----@field _lines table<number, string|boolean> A list of string or boolean
+---@field _lines table<number, string|boolean> One slot per line. false keeps the index occupied until lines() reads the text.
 local Buffer = {}
 
 function Buffer:new(bufnr)
@@ -82,7 +82,8 @@ function Buffer:attach()
     return self.attached
 end
 
----lower is less than or equal to lnum
+---Group uncached lines into inclusive spans for bulk reads. Small gaps are cheap
+---to reread when fetching many separate spans would require more API calls.
 ---@param lines table<number, any|boolean>
 ---@param lnum number
 ---@param endLnum number
@@ -151,6 +152,8 @@ end
 ---@param lastLineUpdated number
 ---@return any[]
 function Buffer:handleLinesChanged(lines, firstLine, lastLine, lastLineUpdated)
+    -- on_lines reports zero-based, half-open ranges for the old and new text.
+    -- The line caches use one-based indices, so the unchanged prefix ends at firstLine.
     local delta = lastLineUpdated - lastLine
     if delta == 0 then
         for i = firstLine + 1, lastLine do

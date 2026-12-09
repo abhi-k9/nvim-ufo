@@ -62,6 +62,7 @@ end
 
 ---
 ---@param bufnr number
+---@param floatBufnr number Scratch buffer displaying the folded lines.
 ---@param namespace number
 ---@param keyMessages table
 ---@param floatKeyMessages table
@@ -70,6 +71,8 @@ function Keymap:attach(bufnr, floatBufnr, namespace, keyMessages, floatKeyMessag
     self.bufnr = bufnr
     self.ns = namespace
     self.keyMessages = keyMessages
+    -- The source buffer stays editable while the preview is open. Save the
+    -- local mappings we shadow so closing the preview can restore them.
     self:saveKeymaps()
     self:setKeymaps()
     setKeymaps(floatBufnr, floatKeyMessages)

@@ -1,3 +1,5 @@
+-- With no LSP adapter available, let the provider chain continue. Keeping
+-- initialized false makes the next request check for a newly started client.
 local promise = require('promise')
 
 ---@class UfoLspFastFailure

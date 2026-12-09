@@ -2,6 +2,8 @@ local api = vim.api
 local fn = vim.fn
 local utils = require('ufo.utils')
 
+-- Viewport restoration counts screen rows, so a wrapped buffer line can
+-- contribute several rows. Cache each measurement for the current calculation.
 local LSize
 
 ---

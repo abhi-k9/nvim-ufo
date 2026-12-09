@@ -41,6 +41,8 @@ function M.getHighlightsAndInlayByRange(bufnr, startRange, endRange, namespaces)
                 end
                 table.insert(hlRes, {sr, sc, er, ec, hlGroup, priority, conceal})
             end
+            -- Inline text occupies display cells without consuming source bytes.
+            -- Keep its insertion column separate from the highlight spans.
             if details.virt_text_pos == 'inline' then
                 table.insert(inlayRes, {sr, sc, details.virt_text, priority})
             end

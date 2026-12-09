@@ -66,6 +66,7 @@ end
 
 local function run()
     ufo.setup({provider_selector = function() return '' end})
+    -- Keep the ranges fixed and vary the line count to exercise both traversals.
     check(200)
     check(2000)
     ufo.disable()

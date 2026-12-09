@@ -2,7 +2,8 @@
 ---@field func fun()
 local Disposable = {}
 
----
+---Owners keep event subscriptions and other cleanup handles in one list.
+---Disabling a component runs those callbacks in registration order.
 ---@param disposables UfoDisposable[]
 function Disposable.disposeAll(disposables)
     for _, item in ipairs(disposables) do

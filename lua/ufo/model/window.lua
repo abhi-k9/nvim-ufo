@@ -19,7 +19,7 @@ local api = vim.api
 ---@field lastTextWidth number
 ---@field _cursor number[]
 ---@field _width number
----@field _concealLevel boolean
+---@field _concealLevel number
 local Window = {}
 Window.__index = Window
 
@@ -34,7 +34,8 @@ function Window:new(winid)
     return o
 end
 
---- Must invoke in on_win cycle
+---Start a redraw for this window. Keep the previous text width so a resize
+---invalidates fold text, then clear values that can change between redraws.
 ---@param bufnr number
 ---@param fb UfoFoldBuffer
 ---@param topRow number
@@ -136,8 +137,7 @@ function Window:setCursorFoldedLineHighlight()
             if utils.has10() then
                 self:appendListOption('winhl', 'CursorLine:UfoCursorFoldedLine')
             else
-                -- TODO
-                -- Upstream bug: `setl winhl` change curswant
+                -- Older versions reset the preferred cursor column when winhl changes.
                 utils.winCall(self.winid, function()
                     local view = utils.saveView(0)
                     self:appendListOption('winhl', 'CursorLine:UfoCursorFoldedLine')

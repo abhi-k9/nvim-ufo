@@ -6,7 +6,8 @@ local utils = require('ufo.utils')
 local event = require('ufo.lib.event')
 local disposable = require('ufo.lib.disposable')
 
--- Provider implementation
+-- Cache marker tokens per line. One line can close a fold and open another,
+-- so the stack must consume tokens in the order they occurred in the text.
 
 ---@class UfoMarkerProvider
 ---@field buffers table
@@ -21,7 +22,7 @@ local CLOSE = 1
 ---@field buf UfoBuffer
 ---@field hrtime number
 ---@field version number
----@field markerLines number[]
+---@field markerLines table<number, number[]|boolean> Ordered OPEN/CLOSE tokens per line, or false after an edit.
 ---@field foldmarker string
 local MarkerBuffer = {}
 MarkerBuffer.__index = MarkerBuffer
@@ -179,9 +180,9 @@ function Marker:createEvents()
         local ib = self:getBuffer(bufnr)
         if ib then
             ib.markerLines = ib.buf:handleLinesChanged(ib.markerLines, firstLine, lastLine, lastLineUpdated)
-            -- May become fallback provider, compare the version with changedtick to remove
+            -- After another provider takes over, stop maintaining this cache
+            -- once enough edits and time have passed since its last request.
             if changedtick > ib.version + 20 then
-                -- 20s interval
                 if uv.hrtime() - ib.hrtime > 20 * 1e9 then
                     self:removeBuffer(bufnr)
                 end

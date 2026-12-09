@@ -20,9 +20,8 @@ exports.activate = async context => {
 		}
 		let { textDocument } = doc
 
-		// TODO
-		// no way to check whether server supports `textDocument/foldingRange`
-		// or server will call `client/registerCapability`
+		// A server can register foldingRange after attaching. Check once more
+		// before asking the Lua provider chain to try its next source.
 		if (!languages.hasProvider('foldingRange', textDocument)) {
 			await wait(500)
 			if (!languages.hasProvider('foldingRange', textDocument)) {

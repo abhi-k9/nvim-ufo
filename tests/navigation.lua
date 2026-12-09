@@ -29,6 +29,8 @@ local function checkWindowsAndMotions(buf)
     assert(vim.fn.foldclosed(1) == -1 and vim.fn.foldclosed(9999) == 9999)
     vim.cmd('1foldclose')
     api.nvim_win_set_cursor(0, {1, 0})
+    -- Count native fold queries to catch a motion probing all 10,000 lines
+    -- instead of skipping directly to the end of a closed fold.
     local utils = require('ufo.utils')
     local start, finish = utils.foldClosed, utils.foldClosedEnd
     local calls = 0

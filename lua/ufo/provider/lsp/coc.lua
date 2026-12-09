@@ -50,6 +50,8 @@ function CocClient.requestFoldingRange(bufnr, kind)
     if not CocClient.initialized or not CocClient.enabled then
         return promise.reject('UfoFallbackException')
     end
+    -- The command is registered by coc-extension/index.js and runs against
+    -- the synchronized document in the Coc process.
     return CocClient.runCommand('ufo.foldingRange', bufnr, kind)
 end
 

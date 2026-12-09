@@ -65,6 +65,8 @@ function Config.provider_selector(bufnr, filetype, buftype) end
 local function init()
     local ufo = require('ufo')
     ---@type UfoConfig
+    -- setup() leaves the user options on the public module until this first require.
+    -- Keep user values and fill missing nested options from the defaults.
     Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
     utils.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
     if type(Config.provider_selector) ~= 'table' then

@@ -1,5 +1,5 @@
 -- Run in headless Neovim with this plugin and promise-async on runtimepath:
--- nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=/path/to/promise-async' -c 'luafile tests/folding.lua'
+-- nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile tests/folding.lua'
 local api = vim.api
 local ufo = require('ufo')
 local promise = require('promise')

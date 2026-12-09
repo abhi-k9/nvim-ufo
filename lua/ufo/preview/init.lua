@@ -59,7 +59,8 @@ function Preview:trace(bufnr)
     local fLnum, fWrow, col
     if bufnr == self.bufnr then
         fLnum, fWrow = floatwin.topline, 0
-        -- did scroll, do trace base on 2nd line
+        -- The pinned header covers the top row after scrolling. Trace the first
+        -- unobscured line when the command came from the source window.
         if fLnum > 1 then
             fLnum = fLnum + 1
             fWrow = 1
@@ -198,6 +199,8 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     self.lnum = view.lnum
     self.col = view.col
     self.topline = view.topline
+    -- Keep the fold that opened this preview. Navigating to a child changes
+    -- the displayed range while the source window stays on the original fold.
     self.sourceFoldLnum = foldedLnum
     self.foldedLnum = foldedLnum
     self.foldedEndLnum = foldedEndLnum
@@ -355,6 +358,8 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     if self.includeNextLine and not self.isAbove then
         endLnum = math.min(fb:lineCount(), endLnum + 1)
     end
+    -- The optional context line belongs to the displayed text only. Use
+    -- rangeEnd when matching this fold against its provider parent or children.
     self.foldedLnum, self.foldedEndLnum, self.rangeEnd = lnum, endLnum, rangeEnd
     self.sourceTick = fb:changedtick()
     local token = {}
@@ -405,8 +410,8 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local upper = math.min(endLnum, oLnum + span / 2)
     doHighlight(lower, upper)
     if lower > lnum or upper < endLnum then
-        -- TODO
-        -- use an event like `CursorMoved` to fire is better
+        -- Fill distant lines in batches. Navigation can reuse the same float
+        -- between batches, so each batch checks it still owns the displayed range.
         async(function()
             local function renderSpan(s, e)
                 while s <= e and self.renderToken == token and self.validate() do

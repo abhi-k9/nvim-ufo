@@ -1,5 +1,8 @@
 ---@diagnostic disable: unused-local, unused-function, undefined-field
 
+-- These are independent configuration recipes. Copy the example you need
+-- into your configuration and invoke it there.
+
 -----------------------------------------providerSelector-------------------------------------------
 local function selectProviderWithFt()
     local ftMap = {
