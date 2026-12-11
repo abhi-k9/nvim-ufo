@@ -29,14 +29,7 @@ local errorCodes = {
 }
 
 local function getClients(bufnr)
-    if vim.lsp.get_clients then
-        return vim.lsp.get_clients({bufnr = bufnr, method = 'textDocument/foldingRange'})
-    end
-    ---@diagnostic disable-next-line: deprecated -- compatibility with Neovim 0.7–0.9
-    local clients = vim.tbl_values(vim.lsp.buf_get_clients(bufnr))
-    return vim.tbl_filter(function(client)
-        return client.server_capabilities.foldingRangeProvider
-    end, clients)
+    return vim.lsp.get_clients({bufnr = bufnr, method = 'textDocument/foldingRange'})
 end
 
 function NvimClient.request(client, method, params, bufnr)
@@ -57,12 +50,7 @@ function NvimClient.request(client, method, params, bufnr)
             end
         end
 
-        local sent
-        if utils.has11() then
-            sent = client:request(method, params, handler, bufnr)
-        else
-            sent = client.request(method, params, handler, bufnr)
-        end
+        local sent = client:request(method, params, handler, bufnr)
         if not sent then
             reject('UfoFallbackException')
         end
@@ -74,15 +62,8 @@ function NvimClient.requestFoldingRange(bufnr, kind)
         if not utils.isBufLoaded(bufnr) then
             return
         end
-        local clients = getClients(bufnr)
-        -- Older Neovim releases have no LspAttach event to trigger another request.
-        -- Give the server one chance to attach before continuing to the next provider.
-        if #clients == 0 and vim.fn.exists('##LspAttach') == 0 then
-            await(utils.wait(500))
-            clients = getClients(bufnr)
-        end
         -- Use the first attached client that supports folding for this buffer.
-        local client = clients[1]
+        local client = getClients(bufnr)[1]
         if not client then
             error('UfoFallbackException')
         end

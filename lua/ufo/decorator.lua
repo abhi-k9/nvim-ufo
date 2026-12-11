@@ -46,7 +46,7 @@ end
 local function onWin(name, winid, bufnr, topRow, botRow)
     local fb = fold.get(bufnr)
     if not fb or fb.foldedLineCount == 0 and not vim.wo[winid].foldenable or
-        render.rendering(bufnr, winid) then
+        render.rendering(bufnr) then
         -- vim.treesitter.highlighter._on_win will fire next redraw if parser done
         collection[winid] = nil
         return false
@@ -103,10 +103,7 @@ local function onEnd(name, tick)
             local curLnum = cursor[1]
             local curFoldStart, curFoldEnd = 0, 0
             for fs, fe in pairs(foldedPairs) do
-                local _, didClose = self:getVirtTextAndCloseFold(winid, fs, fe)
-                if not utils.has10() then
-                    needRedraw = needRedraw or didClose
-                end
+                self:getVirtTextAndCloseFold(winid, fs, fe)
                 if curFoldStart == 0 and fs <= curLnum and curLnum <= fe then
                     curFoldStart, curFoldEnd = fs, fe
                 end
@@ -135,11 +132,7 @@ local function onEnd(name, tick)
     self.lastWinid = self.curWinid
     if needRedraw then
         log.debug('Need redraw.')
-        if utils.has10() then
-            api.nvim__redraw({valid = true, flush = true})
-        else
-            cmd('redraw')
-        end
+        api.nvim__redraw({valid = true, flush = true})
     end
     debounced()
 end
@@ -241,10 +234,9 @@ function Decorator:removeStaleVirtText()
 end
 
 function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
-    local didClose = false
     local wses = self.winSessions[winid]
     if not wses then
-        return {}, didClose
+        return {}
     end
     local bufnr, fb = wses.bufnr, wses.foldbuffer
     if endLnum then
@@ -305,7 +297,6 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
             if (doRender == nil or doRender == true) then
                 if ok then
                     log.debug('Window:', winid, 'need add/update folded lnum:', lnum)
-                    didClose = true
                 end
                 local nss = self:getOtherNamespaces()
                 fb:closeFold(lnum, endLnum, res, nss)
@@ -314,7 +305,7 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
             end
         end
     end
-    return res, didClose
+    return res
 end
 
 ---@diagnostic disable-next-line: unused-local

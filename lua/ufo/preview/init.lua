@@ -393,7 +393,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
         vim.wo.cursorline = true
     end
     self:toggleCursor()
-    if vim.fn.has('nvim-0.9') == 0 or floatwin.config.border == 'none' then
+    if floatwin.config.border == 'none' then
         api.nvim_echo({{utils.truncateStrByWidth(floatwin.breadcrumb, math.max(1, vim.o.columns - 2))}}, false, {})
     end
 

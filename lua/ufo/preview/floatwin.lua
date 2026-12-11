@@ -107,7 +107,7 @@ function FloatWin:build(winid, height, border, isAbove)
     local anchor = isAbove and 'SW' or 'NW'
     return {
         border = self.border,
-        title = fn.has('nvim-0.9') == 1 and border ~= defaultBorder.none and self.breadcrumb or nil,
+        title = border ~= defaultBorder.none and self.breadcrumb or nil,
         relative = 'cursor',
         focusable = true,
         width = self.width,

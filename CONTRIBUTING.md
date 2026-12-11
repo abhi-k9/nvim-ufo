@@ -2,7 +2,7 @@
 
 ## Run a fold from your checkout
 
-With Git and Neovim on your PATH, clone the plugin and its Lua dependency side by side. The commands below use Bash, including Git Bash on Windows. Neovim 0.12.6 matches the cross-platform CI jobs.
+With Git and Neovim on your PATH, clone the plugin and its Lua dependency side by side. The commands below use Bash, including Git Bash on Windows. CI runs Neovim 0.12.6 on Linux, macOS and Windows, and 0.13.0 on Linux.
 
 ```sh
 git clone https://github.com/abhi-k9/nvim-ufo.git

@@ -1,4 +1,4 @@
-local uv = vim.loop
+local uv = vim.uv
 
 local promise = require('promise')
 local log = require('ufo.lib.log')

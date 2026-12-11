@@ -1,26 +1,11 @@
 local bufmanager = require('ufo.bufmanager')
 local foldingrange = require('ufo.model.foldingrange')
-local utils = require('ufo.utils')
 
 ---@class UfoTreesitterProvider
 ---@field hasProviders table<string, boolean>
 local Treesitter = {
     hasProviders = {}
 }
-
----@diagnostic disable: deprecated
----@return vim.treesitter.LanguageTree|nil parser for the buffer, or nil if parser is not available
-local function getParser(bufnr, lang)
-    local ok, parser = pcall(vim.treesitter.get_parser, bufnr, lang)
-    if not ok then
-        return nil
-    end
-    return parser
-end
-local get_query = assert(vim.treesitter.query.get or vim.treesitter.query.get_query)
-local get_query_files = assert(vim.treesitter.query.get_files or vim.treesitter.query.get_query_files)
----@diagnostic enable: deprecated
-
 
 -- Backward compatibility for the dummy directive (#make-range!),
 -- which no longer exists in nvim-treesitter v1.0+
@@ -81,18 +66,13 @@ local function prepareQuery(bufnr, parser, root, rootLang, queryName)
         end
     end
 
-    return get_query(rootLang, queryName), {
+    return vim.treesitter.query.get(rootLang, queryName), {
         root = root,
         source = bufnr,
         start = range[1],
         -- The end row is exclusive so we need to add 1 to it.
         stop = range[3] + 1,
     }
-end
-
-local function getNodesType(nodes)
-    local node = utils.has11() and nodes[1] or nodes
-    return node.type and node:type() or nil
 end
 
 local function iterFoldMatches(bufnr, parser, root, rootLang)
@@ -112,18 +92,13 @@ local function iterFoldMatches(bufnr, parser, root, rootLang)
         -- Extract capture names from each match
         for id, nodes in pairs(match) do
             local m = metadata[id]
-            local node, nType
+            local node
             if m and m.range then
-                nType = getNodesType(nodes)
-                node = MetaNode:new(m.range, nType)
-            elseif type(nodes) ~= 'table' then
-                -- Before Neovim 0.11 a capture directly held its node.
-                node = nodes
+                node = MetaNode:new(m.range, nodes[1]:type())
             elseif #nodes == 1 then
                 node = nodes[1]
             else
-                nType = getNodesType(nodes)
-                node = MetaNode.from_nodes(nodes[1], nodes[#nodes], nType)
+                node = MetaNode.from_nodes(nodes[1], nodes[#nodes], nodes[1]:type())
             end
 
             table.insert(matches, node)
@@ -134,8 +109,11 @@ local function iterFoldMatches(bufnr, parser, root, rootLang)
         if preds then
             for _, pred in pairs(preds) do
                 if pred[1] == 'make-range!' and type(pred[2]) == 'string' and #pred == 4 then
-                    local node = MetaNode.from_nodes(match[pred[3]], match[pred[4]])
-                    table.insert(matches, node)
+                    -- Each capture holds a list, even when it matched just one node.
+                    local starts, ends = match[pred[3]], match[pred[4]]
+                    if starts and ends then
+                        table.insert(matches, MetaNode.from_nodes(starts[1], ends[#ends]))
+                    end
                 end
             end
         end
@@ -157,7 +135,7 @@ local function getCpatureMatchesRecursively(bufnr, parser)
     local res = {}
     parser:for_each_tree(function(tree, langTree)
         local lang = langTree:lang()
-        local has_folds = #get_query_files(lang, 'folds', nil) > 0
+        local has_folds = #vim.treesitter.query.get_files(lang, 'folds') > 0
         if has_folds then
             noQuery = false
             getFoldMatches(res, bufnr, parser, tree:root(), lang)
@@ -183,14 +161,12 @@ function Treesitter.getFolds(bufnr)
     if self.hasProviders[ft] == false then
         error('UfoFallbackException')
     end
-    local parser = getParser(bufnr)
+    local parser = vim.treesitter.get_parser(bufnr)
     if not parser then
         self.hasProviders[ft] = false
         error('UfoFallbackException')
     end
-    if utils.has11() then
-        parser:parse()
-    end
+    parser:parse()
 
     local ranges = {}
     local ok, matches = getCpatureMatchesRecursively(bufnr, parser)

@@ -9,7 +9,7 @@
 ---@field path string
 local Log = {}
 local fn = vim.fn
-local uv = vim.loop
+local uv = vim.uv
 
 ---@type table<string, number>
 local levelMap

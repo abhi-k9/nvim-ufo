@@ -1,5 +1,4 @@
-local uv = vim.loop
-local utils = require('ufo.utils')
+local uv = vim.uv
 
 ---@class UfoDebounce
 ---@field timer userdata
@@ -16,9 +15,9 @@ local Debounce = {}
 ---@param leading? boolean
 ---@return UfoDebounce
 function Debounce:new(fn, wait, leading)
-    utils.validate('fn', fn, 'function')
-    utils.validate('wait', wait, 'number')
-    utils.validate('leading', leading, 'boolean', true)
+    vim.validate('fn', fn, 'function')
+    vim.validate('wait', wait, 'number')
+    vim.validate('leading', leading, 'boolean', true)
 
     local o = setmetatable({}, self)
     o.timer = nil

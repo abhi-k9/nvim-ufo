@@ -2,27 +2,9 @@ local highlighter = require('vim.treesitter.highlighter')
 
 local M = {}
 
-function M.parserFinished(bufnr, winid)
+function M.rendering(bufnr)
     local data = highlighter.active[bufnr]
-    if not data then
-        return true
-    end
-
-    -- After https://github.com/neovim/neovim/commit/faae1e72a27b31017be639f24e3a9b374b4be255
-    if type(data.parsing) == "table" then
-        if data.parsing[winid] then
-            return false
-        else
-            return true
-        end
-    end
-
-    -- Before https://github.com/neovim/neovim/commit/faae1e72a27b31017be639f24e3a9b374b4be255
-    if data.parsing then
-        return false
-    else
-        return true
-    end
+    return data ~= nil and data.parsing
 end
 
 ---
@@ -62,13 +44,7 @@ function M.getHighlightsByRange(bufnr, startRange, endRange, hlGroups)
             if not capture then
                 break
             end
-            local hlId = assert((function()
-                if query.get_hl_from_capture then -- nvim 0.10+ #26675
-                    return query:get_hl_from_capture(capture)
-                else
-                    return query.hl_cache[capture]
-                end
-            end)())
+            local hlId = assert(query:get_hl_from_capture(capture))
             local priority = tonumber(metadata.priority) or 100
             local conceal = metadata.conceal
             local sr, sc, er, ec = node:range()
