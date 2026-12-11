@@ -90,9 +90,7 @@ local function checkPreview()
     vim.cmd('normal ]f')
     assert(#text() == 3 and text()[1] == '  child', 'child mapping did not change the preview')
     assert(api.nvim_get_current_win() == win and api.nvim_win_get_cursor(source)[1] == 1)
-    if vim.fn.has('nvim-0.9') == 1 then
-        assert(vim.inspect(api.nvim_win_get_config(win).title):find('outer › child', 1, true))
-    end
+    assert(vim.inspect(api.nvim_win_get_config(win).title):find('outer › child', 1, true))
     vim.cmd('normal [f')
     assert(#text() == 6 and api.nvim_win_get_cursor(win)[1] == 2, 'parent lost the child position')
     vim.cmd('normal ]f')

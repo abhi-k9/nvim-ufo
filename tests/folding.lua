@@ -52,22 +52,36 @@ local function checkRendering()
     local extmark = require('ufo.render.extmark')
     local marks = extmark.getHighlightsAndInlayByRange(buf, {0, 0}, {0, 1}, {ns})
     assert(marks[1][3] == 0 and marks[1][4] == 1, 'highlight was clipped to the wrong row or column')
-    if vim.fn.has('nvim-0.10') == 1 then
-        for col, label in ipairs({'A', 'B', 'C'}) do
-            api.nvim_buf_set_extmark(buf, ns, 0, col - 1, {virt_text_pos = 'inline', virt_text = {{label}}})
-        end
-        api.nvim_buf_set_extmark(buf, ns, 1, 0, {virt_text_pos = 'inline', virt_text = {{'D'}}})
-        local function renderedText(lnum, text)
-            local chunks = require('ufo.render').captureVirtText(buf, text, lnum, false, {ns}, 0)
-            local parts = {}
-            for _, chunk in ipairs(chunks) do
-                table.insert(parts, chunk[1])
-            end
-            return table.concat(parts)
-        end
-        assert(renderedText(1, 'xy') == 'AxByC', 'inline hints were lost or misplaced')
-        assert(renderedText(2, '') == 'D', 'inline hint was lost on an empty line')
+    for col, label in ipairs({'A', 'B', 'C'}) do
+        api.nvim_buf_set_extmark(buf, ns, 0, col - 1, {virt_text_pos = 'inline', virt_text = {{label}}})
     end
+    api.nvim_buf_set_extmark(buf, ns, 1, 0, {virt_text_pos = 'inline', virt_text = {{'D'}}})
+    local function renderedText(lnum, text)
+        local chunks = require('ufo.render').captureVirtText(buf, text, lnum, false, {ns}, 0)
+        local parts = {}
+        for _, chunk in ipairs(chunks) do
+            table.insert(parts, chunk[1])
+        end
+        return table.concat(parts)
+    end
+    assert(renderedText(1, 'xy') == 'AxByC', 'inline hints were lost or misplaced')
+    assert(renderedText(2, '') == 'D', 'inline hint was lost on an empty line')
+    api.nvim_buf_delete(buf, {force = true})
+end
+
+local function checkTreesitterRange()
+    local buf = api.nvim_create_buf(false, false)
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'do', '  print(1)', 'end'})
+    vim.bo[buf].filetype = 'lua'
+    ufo.attach(buf)
+    -- Query packs can use #make-range! to fold between two single-line captures.
+    vim.treesitter.query.set('lua', 'folds', [[
+        ((do_statement "do" @_start "end" @_end)
+          (#make-range! "fold" @_start @_end))
+    ]])
+    local ranges = ufo.getFolds(buf, 'treesitter')
+    assert(#ranges == 1 and ranges[1].startLine == 0 and ranges[1].endLine == 2,
+        'Tree-sitter lost the range between captures')
     api.nvim_buf_delete(buf, {force = true})
 end
 
@@ -169,6 +183,7 @@ local function run()
     ufo.detach(bufnr)
     assert(not require('ufo.provider.indent'):getBuffer(bufnr))
     assert(not require('ufo.provider.marker'):getBuffer(bufnr))
+    checkTreesitterRange()
     ufo.disable()
 end
 

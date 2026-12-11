@@ -1,4 +1,4 @@
-local uv = vim.loop
+local uv = vim.uv
 
 local foldingrange = require('ufo.model.foldingrange')
 local bufmanager = require('ufo.bufmanager')

@@ -25,25 +25,21 @@ local function createEvents()
             event:emit(ev.event, ev.buf)
         end
     })
-    for _, name in ipairs({'LspAttach', 'LspDetach'}) do
-        if vim.fn.exists('##' .. name) == 1 then
-            api.nvim_create_autocmd(name, {
-                group = gid,
-                callback = function(ev)
-                    local fb = fold.get(ev.buf)
-                    if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
-                        -- LspDetach fires before the client is removed from the buffer.
-                        vim.schedule(function()
-                            if fold.get(ev.buf) == fb then
-                                fb.version = -1
-                                fold.update(ev.buf)
-                            end
-                        end)
+    api.nvim_create_autocmd({'LspAttach', 'LspDetach'}, {
+        group = gid,
+        callback = function(ev)
+            local fb = fold.get(ev.buf)
+            if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
+                -- LspDetach fires before the client is removed from the buffer.
+                vim.schedule(function()
+                    if fold.get(ev.buf) == fb then
+                        fb.version = -1
+                        fold.update(ev.buf)
                     end
-                end
-            })
+                end)
+            end
         end
-    end
+    })
     api.nvim_create_autocmd('OptionSet', {
         group = gid,
         pattern = {'foldenable', 'foldmethod'},
@@ -231,19 +227,7 @@ end
 function M.foldtext()
     local fs, fe = vim.v.foldstart, vim.v.foldend
     local winid = api.nvim_get_current_win()
-    local virtText = decorator:getVirtTextAndCloseFold(winid, fs, fe, false)
-    if utils.has10() then
-        return virtText
-    end
-    local text
-    if next(virtText) then
-        text = ''
-        for _, chunk in ipairs(virtText) do
-            text = text .. chunk[1]
-        end
-        text = utils.expandTab(text, vim.bo.ts)
-    end
-    return text or utils.expandTab(api.nvim_buf_get_lines(0, fs - 1, fs, true)[1], vim.bo.ts)
+    return decorator:getVirtTextAndCloseFold(winid, fs, fe, false)
 end
 
 return M

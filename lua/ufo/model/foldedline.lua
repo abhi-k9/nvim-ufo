@@ -1,4 +1,3 @@
-local utils = require('ufo.utils')
 local api = vim.api
 
 ---@class UfoFoldedLine
@@ -53,18 +52,11 @@ end
 function FoldedLine:updateVirtText(lnum, endLnum, virtText, extIds)
     -- Anchor both ends at column zero, on the header and the last folded line.
     -- range() reads those rows back as inclusive line numbers after edits.
-    local opts = {
+    self.id = api.nvim_buf_set_extmark(self.bufnr, self.ns, lnum - 1, 0, {
         id = self.id,
         end_row = endLnum - 1,
         end_col = 0,
-        priority = 10,
-        hl_mode = 'combine'
-    }
-    if not utils.has10() then
-        opts.virt_text = virtText
-        opts.virt_text_win_col = 0
-    end
-    self.id = api.nvim_buf_set_extmark(self.bufnr, self.ns, lnum - 1, 0, opts)
+    })
     if extIds then
         self.extHash = hashList(extIds)
     end

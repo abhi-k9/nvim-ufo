@@ -49,7 +49,7 @@ vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldclose:'
 
 ### Requirements
 
-Install Neovim 0.7.2 or later and the `kevinhwang91/promise-async` plugin.
+Install Neovim 0.12.0 or later and the `kevinhwang91/promise-async` plugin.
 Indentation folding works without a language server or Tree-sitter parser.
 
 ### Installation
@@ -121,12 +121,11 @@ by raising or rejecting with `UfoFallbackException`. A successful empty list end
 Other errors propagate. Use `:UfoInspect` to see the configured order and selected provider.
 
 Neovim client attachment and detachment refresh LSP folding for the affected buffer.
-On Neovim versions without these events, the next fold update checks the attached clients.
 
 For built-in Neovim LSP, the attached server must support
 `textDocument/foldingRange`. If your client configuration needs to advertise
 line folding, set the capability before starting the server. This example extends
-an existing `gopls` configuration on Neovim 0.11 or later.
+an existing `gopls` configuration.
 
 ```lua
 vim.lsp.config('gopls', {
@@ -139,8 +138,7 @@ vim.lsp.config('gopls', {
 vim.lsp.enable('gopls')
 ```
 
-On older Neovim versions, pass the same `capabilities` table to your existing
-server setup. UFO can also use an initialized coc.nvim client. The Tree-sitter
+UFO can also use an initialized coc.nvim client. The Tree-sitter
 provider needs a parser and a `queries/<lang>/folds.scm` query on the runtime
 path. To opt out of provider folding for a filetype, return `''` from the selector.
 
@@ -183,8 +181,8 @@ use their `default` entry when the current filetype has no entry.
 
 <!-- markdownlint-enable MD013-->
 
-The preview shows the enclosing fold headers in its title, or in Neovim's message area on
-older versions and with a borderless preview. Use the hierarchy mappings from the source
+The preview shows the enclosing fold headers in its title, or in Neovim's message area
+when the preview has no border. Use the hierarchy mappings from the source
 or preview window. Moving between ranges keeps the source cursor and folds in place.
 Set either mapping to an empty string in `preview.mappings` to disable it.
 

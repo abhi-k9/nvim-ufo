@@ -1,5 +1,3 @@
-local utils = require('ufo.utils')
-
 ---@class UfoConfig
 ---@field provider_selector? function|table
 ---@field open_fold_hl_timeout? number
@@ -68,14 +66,14 @@ local function init()
     -- setup() leaves the user options on the public module until this first require.
     -- Keep user values and fill missing nested options from the defaults.
     Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
-    utils.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
+    vim.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
     if type(Config.provider_selector) ~= 'table' then
-        utils.validate('provider_selector', Config.provider_selector, 'function', true)
+        vim.validate('provider_selector', Config.provider_selector, 'function', true)
     end
-    utils.validate('close_fold_kinds_for_ft', Config.close_fold_kinds_for_ft, 'table')
-    utils.validate('close_fold_current_line_for_ft', Config.close_fold_current_line_for_ft, 'table')
-    utils.validate('fold_virt_text_handler', Config.fold_virt_text_handler, 'function', true)
-    utils.validate('preview_mappings', Config.preview.mappings, 'table')
+    vim.validate('close_fold_kinds_for_ft', Config.close_fold_kinds_for_ft, 'table')
+    vim.validate('close_fold_current_line_for_ft', Config.close_fold_current_line_for_ft, 'table')
+    vim.validate('fold_virt_text_handler', Config.fold_virt_text_handler, 'function', true)
+    vim.validate('preview_mappings', Config.preview.mappings, 'table')
 
     local preview = Config.preview
     for msg, key in pairs(preview.mappings) do

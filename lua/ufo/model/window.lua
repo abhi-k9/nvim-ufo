@@ -118,14 +118,12 @@ end
 function Window:setCursorFoldedLineHighlight()
     local res = false
     if not self.cursorLineHighlight then
-        if utils.has10() then
-            local ns = api.nvim_get_hl_ns({winid = self.winid})
-            if ns > 0 then
-                local hl = api.nvim_get_hl(ns, {name = 'CursorLine'})
-                self.ns = ns
-                self.cursorLineHighlight = next(hl) and hl or
-                    api.nvim_get_hl(0, {name = 'CursorLine'})
-            end
+        local ns = api.nvim_get_hl_ns({winid = self.winid})
+        if ns > 0 then
+            local hl = api.nvim_get_hl(ns, {name = 'CursorLine'})
+            self.ns = ns
+            self.cursorLineHighlight = next(hl) and hl or
+                api.nvim_get_hl(0, {name = 'CursorLine'})
         end
 
         if self.cursorLineHighlight then
@@ -134,16 +132,7 @@ function Window:setCursorFoldedLineHighlight()
                 force = true
             })
         else
-            if utils.has10() then
-                self:appendListOption('winhl', 'CursorLine:UfoCursorFoldedLine')
-            else
-                -- Older versions reset the preferred cursor column when winhl changes.
-                utils.winCall(self.winid, function()
-                    local view = utils.saveView(0)
-                    self:appendListOption('winhl', 'CursorLine:UfoCursorFoldedLine')
-                    utils.restView(0, view)
-                end)
-            end
+            self:appendListOption('winhl', 'CursorLine:UfoCursorFoldedLine')
             self.cursorLineHighlight = {}
         end
         res = true

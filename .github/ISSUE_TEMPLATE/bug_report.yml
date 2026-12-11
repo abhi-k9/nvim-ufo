@@ -9,7 +9,7 @@ body:
   - type: input
     attributes:
       label: 'Neovim version (nvim -v | head -n1)'
-      placeholder: 'NVIM v0.7.0'
+      placeholder: 'NVIM v0.12.6'
     validations:
       required: true
   - type: input

@@ -10,8 +10,8 @@ Configuration and examples                         |nvim-ufo-default-config|
 ==============================================================================
 Getting started                                               *nvim-ufo-setup*
 
-Install abhi-k9/nvim-ufo and kevinhwang91/promise-async. In your Neovim
-configuration, run this after the plugins are on 'runtimepath'. >lua
+UFO requires Neovim 0.12.0 or later. Install abhi-k9/nvim-ufo and
+kevinhwang91/promise-async, then run this after both are on 'runtimepath'. >lua
 
     local ufo = require('ufo')
     vim.o.foldenable = true

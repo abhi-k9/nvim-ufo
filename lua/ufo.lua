@@ -1,5 +1,5 @@
+assert(vim.fn.has('nvim-0.12') == 1, 'nvim-ufo requires Neovim 0.12.0 or later')
 local api = vim.api
-local utils = require("ufo.utils")
 
 ---Public API for configurations, mappings and other plugins. setup() supplies
 ---the options before enable() loads the internal modules that consume them.
@@ -135,8 +135,8 @@ end
 ---@param ranges UfoFoldingRange[]
 ---@return number winid return the winid if successful, otherwise return -1
 function M.applyFolds(bufnr, ranges)
-    utils.validate('bufnr', bufnr, 'number', true)
-    utils.validate('ranges', ranges, 'table')
+    vim.validate('bufnr', bufnr, 'number', true)
+    vim.validate('ranges', ranges, 'table')
     return require('ufo.fold').apply(bufnr, ranges, true)
 end
 
@@ -170,8 +170,8 @@ end
 ---@param bufnr number
 ---@param handler UfoFoldVirtTextHandler
 function M.setFoldVirtTextHandler(bufnr, handler)
-    utils.validate('bufnr', bufnr, 'number', true)
-    utils.validate('handler', handler, 'function')
+    vim.validate('bufnr', bufnr, 'number', true)
+    vim.validate('handler', handler, 'function')
     require('ufo.decorator'):setVirtTextHandler(bufnr, handler)
 end
 
