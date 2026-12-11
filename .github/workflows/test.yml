@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04]
-        neovim: [v0.7.2, v0.11.5, v0.12.6]
+        # Linux covers the version range. All three platforms also test 0.12.6.
+        neovim: [v0.7.2, v0.11.5, v0.12.6, v0.13.0]
         include:
           - os: macos-26-intel
             neovim: v0.12.6
@@ -54,13 +55,15 @@ jobs:
             nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c "luafile $suite"
           done
       - name: Check out PR base for comparison
-        if: matrix.neovim == 'v0.12.6'
+        id: pr_base
+        if: matrix.neovim == 'v0.12.6' || matrix.neovim == 'v0.13.0'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: deps/base
       - name: Measure post-edit fold application
-        if: matrix.neovim == 'v0.12.6'
+        # Follow the checkout so every comparison has its matching PR base.
+        if: steps.pr_base.outcome == 'success'
         run: |
           nvim --version | head -3
           # Counterbalance process order on the same runner (ABBA, BAAB).
