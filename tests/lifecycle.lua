@@ -71,6 +71,31 @@ local function checkInlay(buf)
     vim.cmd('1foldopen')
 end
 
+local function checkSetup(buf)
+    local function expect(provider)
+        assert(vim.wait(1500, function()
+            return require('ufo.fold').get(buf).selectedProvider == provider
+        end), 'expected ' .. provider)
+    end
+    local opts = {provider_selector = {'indent'}, preview = {mappings = {switch = ''}}}
+    ufo.setup(opts)
+    expect('indent')
+    assert(opts.preview.mappings.switch == '')
+    assert(not pcall(ufo.setup, {preview = {win_config = {border = 'invalid'}}}))
+    assert(ufo.hasAttached(buf))
+    ufo.setup({provider_selector = {'marker'}, override_foldtext = false})
+    expect('marker')
+    assert(vim.wo.foldtext == "'my header'")
+    assert(require('ufo.preview').keyMessages.switch == '<Tab>')
+    ufo.disable()
+    ufo.enable()
+    expect('marker')
+    ufo.disable()
+    ufo.setup({provider_selector = {'indent'}})
+    expect('indent')
+    ufo.disable()
+end
+
 local function run()
     local buf = api.nvim_get_current_buf()
     api.nvim_buf_set_lines(buf, 0, -1, true, {'first', 'second', 'third', 'last', 'context'})
@@ -93,6 +118,7 @@ local function run()
     assert(vim.wo.foldtext == custom and vim.wo.fillchars == 'fold:*')
     assert(vim.wo[first].foldtext == custom and vim.wo[first].fillchars == 'fold:+')
     ufo.disable()
+    checkSetup(buf)
 end
 
 local ok, err = xpcall(run, debug.traceback)

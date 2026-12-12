@@ -60,7 +60,7 @@ local function restoreOptions(id)
 end
 
 local function setWindowOptions(id, bufnr, parent)
-    if not config.override_foldtext or windowOptions[id] or not manager:get(bufnr) then
+    if not config.options.override_foldtext or windowOptions[id] or not manager:get(bufnr) then
         return
     end
     local wo = vim.wo[id][0]
@@ -189,7 +189,12 @@ end
 
 updateFoldDebounced = (function()
     local lastBufnr
-    local debounced = require('ufo.lib.debounce')(Fold.update, 300)
+    local debounced = require('ufo.lib.debounce')(function(bufnr, fb)
+        -- A queued edit belongs to the attachment that scheduled it.
+        if manager:get(bufnr) == fb then
+            Fold.update(bufnr)
+        end
+    end, 300)
     return function(bufnr, flush, onlyPending)
         bufnr = bufnr or api.nvim_get_current_buf()
         local fb = manager:get(bufnr)
@@ -203,7 +208,7 @@ updateFoldDebounced = (function()
             debounced:flush()
         end
         lastBufnr = bufnr
-        debounced(bufnr)
+        debounced(bufnr, fb)
         if flush then
             debounced:flush()
         end
@@ -329,8 +334,8 @@ function Fold:initialize(ns)
     end, self.disposables)
     event:on('BufAttach', Fold.attach, self.disposables)
     event:on('DiffModeChanged', handleDiffMode, self.disposables)
-    table.insert(self.disposables, manager:initialize(ns, config.provider_selector,
-        config.close_fold_kinds_for_ft, config.close_fold_current_line_for_ft))
+    table.insert(self.disposables, manager:initialize(ns, config.options.provider_selector,
+        config.options.close_fold_kinds_for_ft, config.options.close_fold_current_line_for_ft))
     return self
 end
 

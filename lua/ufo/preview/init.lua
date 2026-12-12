@@ -484,7 +484,7 @@ function Preview:initialize(namespace)
         return
     end
     self.initialized = true
-    local conf = vim.deepcopy(config.preview)
+    local conf = config.options.preview
     self.keyMessages = conf.mappings
     self.disposables = {}
     table.insert(self.disposables, disposable:create(function()

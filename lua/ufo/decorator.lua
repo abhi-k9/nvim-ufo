@@ -361,8 +361,8 @@ function Decorator:initialize(namespace)
         end
         self.winSessions = {}
     end))
-    self.enableGetFoldVirtText = config.enable_get_fold_virt_text
-    self.openFoldHlTimeout = config.open_fold_hl_timeout
+    self.enableGetFoldVirtText = config.options.enable_get_fold_virt_text
+    self.openFoldHlTimeout = config.options.open_fold_hl_timeout
     self.openFoldHlEnabled = self.openFoldHlTimeout > 0
     event:on('SetOpenFoldHl', function(val)
         if type(val) == 'boolean' then
@@ -377,7 +377,7 @@ function Decorator:initialize(namespace)
             cmd('redraw!')
         end
     end, self.disposables)
-    local virtTextHandler = config.fold_virt_text_handler or self.defaultVirtTextHandler
+    local virtTextHandler = config.options.fold_virt_text_handler or self.defaultVirtTextHandler
     self.virtTextHandlers = setmetatable({}, {
         __index = function(tbl, bufnr)
             rawset(tbl, bufnr, virtTextHandler)

@@ -50,36 +50,39 @@ local def = {
 ---providers for the buffer. Nil selects the default LSP/indent chain.
 ---@alias UfoProviderSelector fun(bufnr: number, filetype: string, buftype: string): UfoProviderEnum|''|(UfoProviderEnum|function)[]|function|nil
 
-local function init()
-    local ufo = require('ufo')
-    ---@type UfoConfig
-    -- setup() leaves the user options on the public module until this first require.
-    -- Keep user values and fill missing nested options from the defaults.
-    local Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
-    vim.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
-    if type(Config.provider_selector) ~= 'table' then
-        vim.validate('provider_selector', Config.provider_selector, 'function', true)
+-- Each setup starts from the defaults. Keep the caller's nested tables
+-- independent so normalizing disabled mappings cannot mutate their config.
+local function build(opts)
+    vim.validate('opts', opts, 'table')
+    local options = vim.tbl_deep_extend('force', vim.deepcopy(def), vim.deepcopy(opts))
+    vim.validate("open_fold_hl_timeout", options.open_fold_hl_timeout, 'number')
+    if type(options.provider_selector) ~= 'table' then
+        vim.validate('provider_selector', options.provider_selector, 'function', true)
     end
-    vim.validate('close_fold_kinds_for_ft', Config.close_fold_kinds_for_ft, 'table')
-    vim.validate('close_fold_current_line_for_ft', Config.close_fold_current_line_for_ft, 'table')
-    vim.validate('fold_virt_text_handler', Config.fold_virt_text_handler, 'function', true)
-    vim.validate('preview_mappings', Config.preview.mappings, 'table')
+    vim.validate('close_fold_kinds_for_ft', options.close_fold_kinds_for_ft, 'table')
+    vim.validate('close_fold_current_line_for_ft', options.close_fold_current_line_for_ft, 'table')
+    vim.validate('fold_virt_text_handler', options.fold_virt_text_handler, 'function', true)
+    vim.validate('override_foldtext', options.override_foldtext, 'boolean')
+    vim.validate('enable_get_fold_virt_text', options.enable_get_fold_virt_text, 'boolean')
+    vim.validate('preview', options.preview, 'table')
+    vim.validate('preview_mappings', options.preview.mappings, 'table')
+    require('ufo.preview.floatwin').validateConfig(options.preview.win_config)
 
-    local preview = Config.preview
+    local preview = options.preview
     for msg, key in pairs(preview.mappings) do
+        vim.validate('preview.mappings.' .. msg, key, 'string')
         if key == '' then
             preview.mappings[msg] = nil
         end
     end
-    if Config.close_fold_kinds and not vim.tbl_isempty(Config.close_fold_kinds) then
+    if options.close_fold_kinds and not vim.tbl_isempty(options.close_fold_kinds) then
         vim.notify('Option `close_fold_kinds` in `nvim-ufo` is deprecated, use `close_fold_kinds_for_ft` instead.',
             vim.log.levels.WARN)
-        if not Config.close_fold_kinds_for_ft.default then
-            Config.close_fold_kinds_for_ft.default = Config.close_fold_kinds
+        if not (opts.close_fold_kinds_for_ft and opts.close_fold_kinds_for_ft.default) then
+            options.close_fold_kinds_for_ft.default = options.close_fold_kinds
         end
     end
-    ufo._config = nil
-    return Config
+    return options
 end
 
-return init()
+return {build = build, options = build({})}

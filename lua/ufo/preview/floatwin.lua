@@ -206,8 +206,11 @@ function FloatWin:refreshTopline()
     self.topline = fn.line('w0', self.winid)
 end
 
-function FloatWin:initialize(ns, config)
-    self.ns = ns
+function FloatWin.validateConfig(config)
+    vim.validate('preview.win_config', config, 'table')
+    vim.validate('preview.win_config.maxheight', config.maxheight, 'number')
+    vim.validate('preview.win_config.winblend', config.winblend, 'number')
+    vim.validate('preview.win_config.winhighlight', config.winhighlight, 'string')
     local border = config.border
     local tBorder = type(border)
     if tBorder == 'string' then
@@ -220,8 +223,11 @@ function FloatWin:initialize(ns, config)
     else
         error('error border config')
     end
+end
+
+function FloatWin:initialize(ns, config)
+    self.ns = ns
     self.config = config
-    return self
 end
 
 function FloatWin:dispose()
