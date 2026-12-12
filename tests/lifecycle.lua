@@ -119,6 +119,18 @@ local function run()
     assert(vim.wo[first].foldtext == custom and vim.wo[first].fillchars == 'fold:+')
     ufo.disable()
     checkSetup(buf)
+
+    -- on_detach holds textlock, unlike an explicit ufo.detach().
+    ufo.setup({provider_selector = function() return '' end})
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 3}})
+    vim.cmd('silent! 1foldclose')
+    api.nvim_win_set_cursor(0, {1, 0})
+    local preview = assert(ufo.peekFoldedLinesUnderCursor())
+    local scratch = api.nvim_win_get_buf(preview)
+    api.nvim_buf_delete(buf, {force = true})
+    assert(vim.wait(1000, function() return not api.nvim_buf_is_valid(scratch) end))
+    assert(not api.nvim_win_is_valid(preview))
+    ufo.disable()
 end
 
 local ok, err = xpcall(run, debug.traceback)

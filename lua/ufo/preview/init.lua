@@ -18,7 +18,6 @@ local highlight = require('ufo.highlight')
 
 ---@class UfoPreview
 ---@field initialized boolean
----@field disposables UfoDisposable[]
 ---@field detachDisposables UfoDisposable[]
 ---@field ns number
 ---@field winid number
@@ -185,20 +184,28 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     self:detach()
     local disposables = {}
     self.detachDisposables = disposables
+    local function closeLater()
+        -- A new peek may own the floats by the time textlock is released
+        -- or Neovim finishes closing the source window.
+        vim.schedule(function()
+            if self.detachDisposables == disposables then
+                self.close()
+            end
+        end)
+    end
     event:on('WinClosed', function(closed)
-        if closed == winid or closed == floatwin.winid then
-            -- WinClosed runs before Neovim removes the window. A new peek
-            -- may already own the floats by the time this callback runs.
-            vim.schedule(function()
-                if self.detachDisposables == disposables then
-                    self.close()
-                end
-            end)
+        if closed == winid or closed == floatwin.winid or
+            floatwin.showScrollBar and closed == scrollbar.winid then
+            closeLater()
         end
     end, disposables)
-    event:on('BufDetach', function(buf)
+    event:on('BufDetach', function(buf, textlock)
         if buf == bufnr then
-            self.close()
+            if textlock then
+                closeLater()
+            else
+                self.close()
+            end
         end
     end, disposables)
     event:on('OnBufRemap', onBufRemap, disposables)
@@ -486,10 +493,6 @@ function Preview:initialize(namespace)
     self.initialized = true
     local conf = config.options.preview
     self.keyMessages = conf.mappings
-    self.disposables = {}
-    table.insert(self.disposables, disposable:create(function()
-        self.initialized = false
-    end))
     floatwin:initialize(namespace, conf.win_config)
     self.ns = namespace
     self.cursorSignName = highlight.signNames()['UfoPreviewCursorLine']
@@ -498,8 +501,7 @@ end
 
 function Preview:dispose()
     self:detach()
-    disposable.disposeAll(self.disposables)
-    self.disposables = {}
+    self.initialized = false
 end
 
 return Preview
