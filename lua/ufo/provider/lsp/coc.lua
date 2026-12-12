@@ -1,4 +1,5 @@
 local fn = vim.fn
+local event = require('ufo.lib.event')
 
 local promise = require('promise')
 
@@ -55,10 +56,12 @@ end
 
 function CocClient.handleInitNotify()
     CocClient.initialized = true
+    event:emit('LspChanged')
 end
 
 function CocClient.handleDisposeNotify()
     CocClient.initialized = false
+    event:emit('LspChanged')
 end
 
 return CocClient

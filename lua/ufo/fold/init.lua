@@ -236,6 +236,19 @@ local function handleDiffMode(winid, new, old)
     end
 end
 
+local function refreshLsp(bufnr, fb)
+    if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
+        -- LspDetach fires before the client leaves the registry. Check that
+        -- the same buffer is still attached when the callback runs.
+        vim.schedule(function()
+            if manager:get(bufnr) == fb then
+                fb.version = -1
+                Fold.update(bufnr)
+            end
+        end)
+    end
+end
+
 ---
 ---@param ns number
 ---@return UfoFold
@@ -293,6 +306,16 @@ function Fold:initialize(ns)
                 fb.status = 'start'
             else
                 updateFoldDebounced(bufnr, true)
+            end
+        end
+    end, self.disposables)
+    event:on('LspChanged', function(bufnr)
+        if bufnr then
+            refreshLsp(bufnr, manager:get(bufnr))
+        else
+            -- The Coc extension registers its folding command for all buffers.
+            for id, fb in pairs(manager.buffers) do
+                refreshLsp(id, fb)
             end
         end
     end, self.disposables)
