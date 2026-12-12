@@ -5,17 +5,6 @@ local fn = vim.fn
 local cmd = vim.cmd
 local uv = vim.uv
 
----@return fun(): boolean
-M.isWindows = (function()
-    local isWin
-    return function()
-        if isWin == nil then
-            isWin = uv.os_uname().sysname == 'Windows_NT'
-        end
-        return isWin
-    end
-end)()
-
 ---
 ---@return string
 function M.mode()
@@ -128,20 +117,6 @@ function M.wait(ms)
     end)
 end
 
----
----@param callback function
----@param ms number
----@return userdata
-function M.setTimeout(callback, ms)
-    ---@type userdata
-    local timer = uv.new_timer()
-    timer:start(ms, 0, function()
-        timer:close()
-        callback()
-    end)
-    return timer
-end
-
 function M.zz()
     local lnum1, lcount = api.nvim_win_get_cursor(0)[1], api.nvim_buf_line_count(0)
     local zb = 'keepj norm! %dzb'
@@ -159,17 +134,6 @@ function M.zz()
     if lnum1 ~= lnum2 then
         cmd('keepj norm! ``')
     end
-end
-
----
----@param bufnr number
----@param name? string
----@param off? number
----@return boolean
-function M.isUnNameBuf(bufnr, name, off)
-    name = name or api.nvim_buf_get_name(bufnr)
-    off = off or api.nvim_buf_get_offset(bufnr, 1)
-    return name == '' and off <= 0
 end
 
 ---

@@ -33,10 +33,6 @@ function ScrollBar:build()
     })
 end
 
-function ScrollBar:floatWinid()
-    return FloatWin.winid
-end
-
 function ScrollBar:update()
     if not self.showScrollBar then
         self.winid = nil

@@ -24,9 +24,6 @@ local function convertToFoldRanges(ranges, closed)
     return foldRanges
 end
 
----@type UfoFoldDriverNonFFI|UfoFoldDriverFFI
-local FoldDriver
-
 ---@class UfoFoldDriverBase
 local FoldDriverBase = {}
 FoldDriverBase.__index = FoldDriverBase
@@ -152,14 +149,8 @@ function FoldDriverNonFFI:createFolds(winid, ranges, closed)
     end)
 end
 
-local function init()
-    if jit ~= nil then
-        FoldDriver = FoldDriverFFI:new(require('ufo.wffi'))
-    else
-        FoldDriver = FoldDriverNonFFI:new()
-    end
+if jit then
+    return FoldDriverFFI:new(require('ufo.wffi'))
 end
 
-init()
-
-return FoldDriver
+return FoldDriverNonFFI:new()

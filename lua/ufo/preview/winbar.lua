@@ -35,10 +35,6 @@ function WinBar:build()
     })
 end
 
-function WinBar:floatWinid()
-    return FloatWin.winid
-end
-
 -- Pin the fold header above the scrolling text once the real first line
 -- leaves the viewport. Both would occupy the same row at the top.
 function WinBar:update()

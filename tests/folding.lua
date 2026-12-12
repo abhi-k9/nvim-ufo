@@ -85,6 +85,28 @@ local function checkTreesitterRange()
     api.nvim_buf_delete(buf, {force = true})
 end
 
+local function checkProviderCaches(bufnr)
+    -- The providers share edit notifications but cache different data for each line.
+    ufo.disableFold(bufnr)
+    api.nvim_buf_set_lines(bufnr, 0, -1, true, {'root {{{', '  child', 'end }}}'})
+    local function checkEnds(indentEnd, markerEnd)
+        local indent = ufo.getFolds(bufnr, 'indent')
+        local marker = ufo.getFolds(bufnr, 'marker')
+        assert(#indent == 1 and indent[1].endLine == indentEnd, 'stale indent levels')
+        assert(#marker == 1 and marker[1].endLine == markerEnd, 'stale marker tokens')
+    end
+    checkEnds(1, 2)
+    api.nvim_buf_set_lines(bufnr, 1, 1, true, {'  inserted'})
+    checkEnds(2, 3)
+    api.nvim_buf_set_lines(bufnr, 1, 3, true, {'  updated }}}'})
+    checkEnds(1, 1)
+
+    -- Both providers remove their last buffer and unsubscribe during BufDetach.
+    ufo.detach(bufnr)
+    assert(not require('ufo.provider.indent'):getBuffer(bufnr))
+    assert(not require('ufo.provider.marker'):getBuffer(bufnr))
+end
+
 local function run()
     local bufnr = api.nvim_get_current_buf()
     api.nvim_buf_set_lines(bufnr, 0, -1, true, {'one', 'two', 'three', 'four'})
@@ -177,12 +199,7 @@ local function run()
     assert(vim.tbl_contains(inspect(bufnr), 'Fold Status: start'), 'could not inspect a hidden buffer')
     api.nvim_set_current_buf(bufnr)
 
-    -- Both providers remove their last buffer and unsubscribe during BufDetach.
-    ufo.getFolds(bufnr, 'indent')
-    ufo.getFolds(bufnr, 'marker')
-    ufo.detach(bufnr)
-    assert(not require('ufo.provider.indent'):getBuffer(bufnr))
-    assert(not require('ufo.provider.marker'):getBuffer(bufnr))
+    checkProviderCaches(bufnr)
     checkTreesitterRange()
     ufo.disable()
 end

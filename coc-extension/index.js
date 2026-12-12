@@ -1,7 +1,7 @@
 const { languages, commands, workspace, wait, CancellationTokenSource, Disposable } = require('coc.nvim')
 
 exports.activate = async context => {
-	let { logger, subscriptions } = context
+	const { subscriptions } = context
 	let nvim = workspace.nvim
 	subscriptions.push(commands.registerCommand('ufo.foldingRange', async (bufnr, kind) => {
 		let doc = workspace.getDocument(bufnr)

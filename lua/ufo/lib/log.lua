@@ -9,7 +9,6 @@
 ---@field path string
 local Log = {}
 local fn = vim.fn
-local uv = vim.uv
 
 ---@type table<string, number>
 local levelMap
@@ -41,17 +40,6 @@ function Log.isEnabled(l)
     return getLevelNr(l) >= levelNr
 end
 
----
----@return string|'trace'|'debug'|'info'|'warn'|'error'
-function Log.level()
-    for l, nr in pairs(levelMap) do
-        if nr == levelNr then
-            return l
-        end
-    end
-    return 'UNDEFINED'
-end
-
 local function inspect(v)
     local s
     local t = type(v)
@@ -65,13 +53,9 @@ local function inspect(v)
     return s
 end
 
-local function pathSep()
-    return uv.os_uname().sysname == 'Windows_NT' and [[\]] or '/'
-end
-
 local function init()
     local logDir = fn.stdpath('cache')
-    Log.path = table.concat({logDir, 'ufo.log'}, pathSep())
+    Log.path = vim.fs.joinpath(logDir, 'ufo.log')
     local logDateFmt = '%y-%m-%d %T'
 
     fn.mkdir(logDir, 'p')

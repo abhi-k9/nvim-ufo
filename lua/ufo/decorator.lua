@@ -16,8 +16,7 @@ local render = require('ufo.render')
 ---@field initialized boolean
 ---@field ns number
 ---@field hlNs number
----@field virtTextHandler? UfoFoldVirtTextHandler[]
----@field enableFoldEndVirtText boolean
+---@field enableGetFoldVirtText boolean
 ---@field openFoldHlTimeout number
 ---@field openFoldHlEnabled boolean
 ---@field curWinid number
@@ -114,7 +113,7 @@ local function onEnd(name, tick)
                 if lastCurFoldStart ~= curFoldStart and
                     lastCurFoldStart < lastCurLnum and lastCurLnum <= lastCurFoldEnd and
                     lastCurFoldStart < curLnum and curLnum <= lastCurFoldEnd then
-                    log.debug('Curosr under the stale fold range, should open fold.')
+                    log.debug('Cursor under the stale fold range, should open fold.')
                     needRedraw = fb:openFold(lastCurFoldStart) or needRedraw
                 end
             end
@@ -144,9 +143,8 @@ local function silentOnEnd(...)
     end
 end
 
-function Decorator:resetCurosrFoldedLineHighlightByBuf(bufnr)
-    -- TODO
-    -- exit cmd window will throw E315: ml_get: invalid lnum: 1
+function Decorator:resetCursorFoldedLineHighlightByBuf(bufnr)
+    -- Closing the command window can leave a buffer with no valid first line.
     if api.nvim_buf_line_count(bufnr) == 0 then
         return
     end
@@ -239,9 +237,7 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
         return {}
     end
     local bufnr, fb = wses.bufnr, wses.foldbuffer
-    if endLnum then
-        wses.foldedPairs[lnum] = endLnum
-    end
+    wses.foldedPairs[lnum] = endLnum
     local ok, res = true, wses.foldedTextMaps[lnum]
     local fl = fb:foldedLine(lnum)
     local rendered = false
@@ -252,9 +248,6 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
         rendered = fl:hasRendered()
     end
     if not res or not rendered then
-        if not endLnum then
-            endLnum = wses:foldEndLnum(lnum)
-        end
         local text = fb:lines(lnum)[1]
         if not res then
             local handler = self:getVirtTextHandler(bufnr)
@@ -369,9 +362,11 @@ function Decorator:initialize(namespace)
     self.disposables = {}
     table.insert(self.disposables, disposable:create(function()
         self.initialized = false
+        debounced:cancel()
         api.nvim_set_decoration_provider(namespace, {})
-        for bufnr in ipairs(fold.buffers()) do
-            self:resetCurosrFoldedLineHighlightByBuf(bufnr)
+        -- Buffer numbers can have gaps after a detach.
+        for bufnr in pairs(fold.buffers()) do
+            self:resetCursorFoldedLineHighlightByBuf(bufnr)
         end
         self.winSessions = {}
     end))
@@ -413,7 +408,7 @@ function Decorator:initialize(namespace)
         self.winSessions[winid] = nil
     end, self.disposables)
     event:on('BufDetach', function(bufnr)
-        self:resetCurosrFoldedLineHighlightByBuf(bufnr)
+        self:resetCursorFoldedLineHighlightByBuf(bufnr)
         self.virtTextHandlers[bufnr] = nil
     end, self.disposables)
     return self

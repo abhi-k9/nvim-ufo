@@ -4,13 +4,10 @@ local utils = require('ufo.utils')
 
 -- Viewport restoration counts screen rows, so a wrapped buffer line can
 -- contribute several rows. Cache each measurement for the current calculation.
-local LSize
 
 ---
 ---@class UfoLineSizeBase
 ---@field winid number
----@field foldenable boolean
----@field foldClosePairs table<number, number[]>
 ---@field sizes table<number, number>
 local LBase = {}
 
@@ -21,8 +18,6 @@ function LBase:new(winid, sizes)
     local o = setmetatable({}, self)
     self.__index = self
     o.winid = winid
-    o.foldenable = vim.wo[winid].foldenable
-    o.foldClosePairs = {}
     o.sizes = sizes
     return o
 end
@@ -56,23 +51,13 @@ end
 
 ---
 ---@param lnum number
----@param winheight boolean
----@return number
-function LFFI:nofillSize(lnum, winheight)
-    winheight = winheight or true
-    return self._wffi.plinesWinNofill(self.winid, lnum, winheight)
-end
-
----
----@param lnum number
 ---@return number
 function LFFI:fillSize(lnum)
-    return self:size(lnum) - self:nofillSize(lnum, true)
+    return self:size(lnum) - self._wffi.plinesWinNofill(self.winid, lnum, true)
 end
 
 ---
 ---@class UfoLineSizeNonFFI : UfoLineSizeBase
----@field perLineWidth number
 local LNonFFI = setmetatable({}, {__index = LBase})
 
 ---
@@ -93,12 +78,9 @@ function LNonFFI:new(winid)
         end
     }))
     local o = setmetatable(super, self)
-    o.perLineWidth = perLineWidth
     self.__index = self
     return o
 end
-
-LNonFFI.nofillSize = LNonFFI.size
 
 ---
 ---@param _ any
@@ -107,15 +89,9 @@ function LNonFFI.fillSize(_)
     return 0
 end
 
-local function init()
-    if jit ~= nil then
-        LFFI._wffi = require('ufo.wffi')
-        LSize = LFFI
-    else
-        LSize = LNonFFI
-    end
+if jit then
+    LFFI._wffi = require('ufo.wffi')
+    return LFFI
 end
 
-init()
-
-return LSize
+return LNonFFI

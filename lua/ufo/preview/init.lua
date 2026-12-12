@@ -265,9 +265,9 @@ function Preview:viewChanged()
     winbar:update()
 end
 
-function Preview:display(enter, handler)
+function Preview:display(handler)
     local height = self.foldedEndLnum - self.foldedLnum + 1
-    floatwin:display(self.winid, height, enter, self.isAbove, handler)
+    floatwin:display(self.winid, height, self.isAbove, handler)
     scrollbar:display()
     winbar:display()
 end
@@ -379,7 +379,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
         fn.clearmatches(floatwin.winid)
     end
     utils.winCall(winid, function()
-        self:display(false, function()
+        self:display(function()
             floatwin:setContent(text)
             api.nvim_win_set_cursor(floatwin.winid, {oLnum - lnum + 1, oCol})
             if oLnum > lnum then
@@ -388,6 +388,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
             floatwin:refreshTopline()
         end)
     end)
+    -- Focus the preview only after its content, cursor and overlays are ready.
     if enter then
         api.nvim_set_current_win(floatwin.winid)
         vim.wo.cursorline = true
@@ -450,10 +451,6 @@ function Preview.close()
     winbar:close()
 end
 
-function Preview.floatWinid()
-    return floatwin.winid
-end
-
 function Preview:afterKey()
     local winid = api.nvim_get_current_win()
     if floatwin.winid == winid then
@@ -469,7 +466,7 @@ function Preview:afterKey()
             self.close()
         elseif self.topline ~= view.topline then
             if floatwin:validate() then
-                self:display(false)
+                self:display()
                 self.topline = view.topline
             end
         end

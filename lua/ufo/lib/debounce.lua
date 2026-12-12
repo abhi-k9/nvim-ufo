@@ -5,19 +5,16 @@ local uv = vim.uv
 ---@field fn function
 ---@field args table
 ---@field wait number
----@field leading? boolean
----@overload fun(fn: function, wait: number, leading?: boolean): UfoDebounce
+---@overload fun(fn: function, wait: number): UfoDebounce
 local Debounce = {}
 
 ---
 ---@param fn function
 ---@param wait number
----@param leading? boolean
 ---@return UfoDebounce
-function Debounce:new(fn, wait, leading)
+function Debounce:new(fn, wait)
     vim.validate('fn', fn, 'function')
     vim.validate('wait', wait, 'number')
-    vim.validate('leading', leading, 'boolean', true)
 
     local o = setmetatable({}, self)
     o.timer = nil
@@ -26,7 +23,6 @@ function Debounce:new(fn, wait, leading)
     o.fn = vim.schedule_wrap(fn)
     o.args = nil
     o.wait = wait
-    o.leading = leading
     return o
 end
 
@@ -38,14 +34,9 @@ function Debounce:call(...)
         timer = uv.new_timer()
         self.timer = timer
         local wait = self.wait
-        timer:start(wait, wait, self.leading and function()
-            self:cancel()
-        end or function()
+        timer:start(wait, wait, function()
             self:flush()
         end)
-        if self.leading then
-            self.fn(...)
-        end
     else
         timer:again()
     end
