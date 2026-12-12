@@ -64,11 +64,49 @@ local function check(lineCount)
     api.nvim_buf_delete(buf, {force = true})
 end
 
+local function checkShift(insert)
+    local buf = api.nvim_create_buf(true, false)
+    api.nvim_set_current_buf(buf)
+    api.nvim_buf_set_lines(buf, 0, -1, true, {
+        'before', 'group', '  one', '  two', 'end', 'manual', 'manual child', 'other'
+    })
+    vim.wo.foldlevel = 99
+    vim.bo.shiftwidth = 2
+    ufo.attach(buf)
+    ufo.disableFold(buf)
+    local left = api.nvim_get_current_win()
+    vim.cmd('vsplit')
+    local right = api.nvim_get_current_win()
+    local ranges = ufo.getFolds(buf, 'indent')
+    assert(ufo.applyFolds(buf, ranges) == right)
+    api.nvim_win_call(left, function()
+        vim.cmd('2foldclose | 6,7fold')
+    end)
+
+    -- Insert or remove a row above the closed folds, then remove the
+    -- provider fold by dedenting its body before the next application.
+    local header = insert and 3 or 1
+    api.nvim_buf_set_lines(buf, 0, insert and 0 or 1, true, insert and {'new'} or {})
+    api.nvim_buf_set_lines(buf, header, header + 2, true, {'one', 'two'})
+    local empty = ufo.getFolds(buf, 'indent')
+    assert(#empty == 0 and ufo.applyFolds(buf, empty) == right)
+    assert(ranges[1].startLine == 1 and ranges[1].endLine == 3, 'provider result was mutated')
+    assert(vim.fn.foldlevel(header + 4) == 0)
+    api.nvim_win_call(left, function()
+        assert(vim.fn.foldlevel(header) == 0, 'shifted provider fold survived')
+        assert(vim.fn.foldclosedend(header + 4) == header + 5, 'manual fold was lost')
+    end)
+    api.nvim_win_close(right, false)
+    api.nvim_buf_delete(buf, {force = true})
+end
+
 local function run()
     ufo.setup({provider_selector = function() return '' end})
     -- Keep the ranges fixed and vary the line count to exercise both traversals.
     check(200)
     check(2000)
+    checkShift(true)
+    checkShift(false)
     ufo.disable()
 end
 

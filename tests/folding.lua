@@ -150,6 +150,12 @@ local function run()
     assert(fb.foldRanges == newer, 'older response replaced newer folds')
 
     update = fold.update(bufnr)
+    assert(ufo.applyFolds(bufnr, newer) ~= -1)
+    requests[#requests](older)
+    settle(update)
+    assert(fb.foldRanges == newer and vim.fn.foldlevel(1) == 0, 'late provider replaced explicit ranges')
+
+    update = fold.update(bufnr)
     local countBeforeEdit = #requests
     api.nvim_buf_set_lines(bufnr, 0, 1, true, {'edited'})
     requests[#requests](older)

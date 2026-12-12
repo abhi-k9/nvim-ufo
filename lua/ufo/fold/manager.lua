@@ -139,6 +139,11 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     -- Save a provider result even when no window can accept it. A later
     -- BufWinEnter can reuse these ranges while the changedtick matches.
     if ranges then
+        -- An explicit apply supersedes any pending provider response, even
+        -- for the same changedtick or a buffer with no eligible window.
+        if manual then
+            fb.currentRequest = nil
+        end
         fb.foldRanges = ranges
         fb.version = changedtick
     elseif changedtick ~= fb.version then

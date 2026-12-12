@@ -117,7 +117,48 @@ function FoldBuffer:lineKind(winid, lnum)
     return ''
 end
 
+-- Window folds move with edits before the next provider result arrives.
+-- Translate the previous bounds into those same coordinates so a shifted
+-- provider fold cannot be mistaken for a manually created one. on_lines
+-- ends are exclusive, whereas the provider's endLine is inclusive.
+local function shiftRanges(previous, last, newLast)
+    local delta = newLast - last
+    local shifted = {}
+    for _, range in ipairs(previous) do
+        local first, finish = range.startLine, range.endLine
+        if finish < math.min(last, newLast) then
+            shifted[#shifted + 1] = range
+        else
+            if first >= last then
+                first = first + delta
+            elseif first >= newLast then
+                first = newLast
+            end
+            finish = finish >= last and finish + delta or newLast - 1
+            if finish >= first then
+                shifted[#shifted + 1] = {startLine = first, endLine = finish}
+            end
+        end
+    end
+    return shifted
+end
+
 function FoldBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
+    if last ~= lastUpdated and self.appliedRanges then
+        -- Skipped windows may still use an older result. Translate each
+        -- distinct snapshot once and leave provider-owned tables untouched.
+        local shifted = {}
+        local function translate(previous)
+            if not shifted[previous] then
+                shifted[previous] = shiftRanges(previous, last, lastUpdated)
+            end
+            return shifted[previous]
+        end
+        self.appliedRanges = translate(self.appliedRanges)
+        for id, previous in pairs(self.windowRanges) do
+            self.windowRanges[id] = translate(previous)
+        end
+    end
     if self.foldedLineCount == 0 then
         return
     end
