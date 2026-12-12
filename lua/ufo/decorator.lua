@@ -210,25 +210,15 @@ function Decorator:getOtherNamespaces()
 end
 
 function Decorator:removeStaleVirtText()
-    local ok = false
-    local bufs = {}
-    local wins = api.nvim_list_wins()
-    for _, winid in ipairs(wins) do
-        local bufnr = api.nvim_win_get_buf(winid)
-        if bufs[bufnr] then
-            return false
-        end
-        bufs[bufnr] = true
-    end
-    for _, winid in ipairs(wins) do
-        ---@type UfoWindow
-        local wses = rawget(self.winSessions, winid)
-        if wses and wses.foldbuffer then
-            local fb, s, e = wses.foldbuffer, wses.topRow + 1, wses.botRow + 1
-            ok = fb:openStaleFoldsByRange(s, e, self:getOtherNamespaces()) or ok
+    local changed = false
+    for _, id in ipairs(api.nvim_list_wins()) do
+        local session = rawget(self.winSessions, id)
+        local fb = fold.get(api.nvim_win_get_buf(id))
+        if fb and session and session.foldbuffer == fb then
+            changed = fb:invalidateHeaders(session.foldedPairs, self:getOtherNamespaces()) or changed
         end
     end
-    return ok
+    return changed
 end
 
 function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
@@ -238,7 +228,9 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
     end
     local bufnr, fb = wses.bufnr, wses.foldbuffer
     wses.foldedPairs[lnum] = endLnum
-    local ok, res = true, wses.foldedTextMaps[lnum]
+    local cached = wses.foldedTextMaps[lnum]
+    local ok, res = true, cached and cached.text
+    local decorations = cached and cached.decorations
     local fl = fb:foldedLine(lnum)
     local rendered = false
     if fl then
@@ -255,7 +247,7 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
             local syntax = fb:syntax() ~= ''
             local concealLevel = wses:concealLevel()
             local nss = self:getOtherNamespaces()
-            virtText = render.captureVirtText(bufnr, text, lnum, syntax, nss, concealLevel)
+            virtText, decorations = render.captureVirtText(bufnr, text, lnum, syntax, nss, concealLevel)
             local getFoldVirtText
             if self.enableGetFoldVirtText then
                 getFoldVirtText = function(l)
@@ -264,7 +256,7 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
                     assert(lnum <= l and l <= endLnum,
                         ('expected lnum range from %d to %d, got %d'):format(lnum, endLnum, l))
                     local line = fb:lines(l)[1]
-                    return render.captureVirtText(bufnr, line, l, syntax, nss, concealLevel)
+                    return (render.captureVirtText(bufnr, line, l, syntax, nss, concealLevel))
                 end
             end
             local width = wses:textWidth()
@@ -284,15 +276,14 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
                 log.error(res)
                 res = {{handlerErrorMsg, 'Error'}}
             end
-            wses.foldedTextMaps[lnum] = res
+            wses.foldedTextMaps[lnum] = {text = res, decorations = decorations}
         end
         if bufnrSet[bufnr] == winid then
             if (doRender == nil or doRender == true) then
                 if ok then
                     log.debug('Window:', winid, 'need add/update folded lnum:', lnum)
                 end
-                local nss = self:getOtherNamespaces()
-                fb:closeFold(lnum, endLnum, res, nss)
+                fb:closeFold(lnum, endLnum, res, decorations)
             elseif ok then
                 log.debug('Window:', winid, 'will add/update folded lnum:', lnum)
             end

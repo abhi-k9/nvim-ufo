@@ -5,8 +5,7 @@ local api = vim.api
 ---@field bufnr number
 ---@field ns number
 ---@field virtText? UfoExtmarkVirtTextChunk[]
----@field extIds? number[]
----@field extHash? number
+---@field decorations? table
 local FoldedLine = {}
 
 function FoldedLine:new(bufnr, ns)
@@ -16,31 +15,11 @@ function FoldedLine:new(bufnr, ns)
     o.bufnr = bufnr
     o.ns = ns
     o.virtText = nil
-    o.extIds = nil
     return o
 end
 
 function FoldedLine:hasRendered()
     return self.virtText ~= nil
-end
-
-local function hashList(list)
-    local hash = 0
-    local prime = 31
-    local mod = 2 ^ 31
-    for _, num in ipairs(list) do
-        hash = (hash + num * prime) % mod
-    end
-    return hash
-end
-
-function FoldedLine:validExtIds(o)
-    -- The decorator uses the count and hash of neighboring extmark IDs to
-    -- detect changes to the highlights captured in this header.
-    if not self.extIds or #self.extIds ~= #o then
-        return false
-    end
-    return self.extHash == hashList(o)
 end
 
 function FoldedLine:deleteExtmark()
@@ -49,7 +28,7 @@ function FoldedLine:deleteExtmark()
     end
 end
 
-function FoldedLine:updateVirtText(lnum, endLnum, virtText, extIds)
+function FoldedLine:updateVirtText(lnum, endLnum, virtText, decorations)
     -- Anchor both ends at column zero, on the header and the last folded line.
     -- range() reads those rows back as inclusive line numbers after edits.
     self.id = api.nvim_buf_set_extmark(self.bufnr, self.ns, lnum - 1, 0, {
@@ -57,11 +36,8 @@ function FoldedLine:updateVirtText(lnum, endLnum, virtText, extIds)
         end_row = endLnum - 1,
         end_col = 0,
     })
-    if extIds then
-        self.extHash = hashList(extIds)
-    end
     self.virtText = virtText
-    self.extIds = extIds
+    self.decorations = decorations
 end
 
 function FoldedLine:range()

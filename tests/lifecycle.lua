@@ -51,6 +51,26 @@ local function checkPreview(buf)
     end
 end
 
+local function checkInlay(buf)
+    local ns = api.nvim_create_namespace('ufo_test_header')
+    local function mark(text)
+        api.nvim_buf_set_extmark(buf, ns, 0, 0, {id = 1, virt_text = {{text}}, virt_text_pos = 'inline'})
+        vim.cmd('redraw!')
+    end
+    ufo.disableFold(buf)
+    mark('old ')
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 3}})
+    vim.cmd('1foldclose | redraw!')
+    assert(vim.fn.foldtextresult(1):find('old first', 1, true))
+    mark('new ')
+    -- Allow the idle decorator to check an in-place change to the same ID.
+    assert(vim.wait(2000, function()
+        return vim.fn.foldtextresult(1):find('new first', 1, true) ~= nil
+    end), 'header kept stale inline text')
+    assert(vim.fn.foldclosedend(1) == 4)
+    vim.cmd('1foldopen')
+end
+
 local function run()
     local buf = api.nvim_get_current_buf()
     api.nvim_buf_set_lines(buf, 0, -1, true, {'first', 'second', 'third', 'last', 'context'})
@@ -59,6 +79,7 @@ local function run()
     vim.wo[0][0].foldtext = custom
     vim.wo[0][0].fillchars = 'fold:+'
     ufo.setup({provider_selector = function() return '' end, preview = {win_config = {maxheight = 2}}})
+    checkInlay(buf)
     checkPreview(buf)
     assert(vim.wo.foldtext == custom and vim.wo.fillchars == 'fold:+')
     assert(vim.fn.foldtextresult(1) == 'my header')
