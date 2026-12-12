@@ -3,7 +3,25 @@
 local api = vim.api
 local ufo = require('ufo')
 
-local function measure(lines, count, windows)
+-- Give each split a different half of the folds. Check actual closed
+-- endpoints outside the timed section, including after row shifts.
+local function closedFolds(wins, ranges, initialize)
+    for index, win in ipairs(wins) do
+        api.nvim_win_call(win, function()
+            for i, r in ipairs(ranges) do
+                local closed = (i - index) % 2 == 0
+                local line = r.startLine + 1
+                if initialize and closed then
+                    vim.cmd(line .. 'foldclose')
+                end
+                assert(vim.fn.foldclosedend(line) == (closed and r.endLine + 1 or -1),
+                    'split lost its closed folds')
+            end
+        end)
+    end
+end
+
+local function measure(lines, count, windows, closed, shift)
     local buf = api.nvim_create_buf(true, false)
     api.nvim_set_current_buf(buf)
     local content = {}
@@ -12,32 +30,49 @@ local function measure(lines, count, windows)
     ufo.attach(buf)
     ufo.disableFold(buf)
     vim.wo.foldlevel = 99
-    if windows == 2 then vim.cmd('vsplit') end
+    local wins = {api.nvim_get_current_win()}
+    if windows == 2 then
+        vim.cmd('vsplit')
+        wins[2] = api.nvim_get_current_win()
+    end
 
     local times = {}
-    local function ranges()
+    local function ranges(offset)
         local result = {}
         for i = 0, count - 1 do
-            local start = math.floor(i * lines / count)
+            local start = math.floor(i * lines / count) + offset
             result[i + 1] = {startLine = start, endLine = start + 4}
         end
         return result
     end
     local win = api.nvim_get_current_win()
-    assert(ufo.applyFolds(buf, ranges()) == win)
+    local initial = ranges(0)
+    assert(ufo.applyFolds(buf, initial) == win)
+    if closed then closedFolds(wins, initial, true) end
     for i = 1, 121 do
-        api.nvim_buf_set_text(buf, 1, 0, 1, 1, {i % 2 == 0 and 'a' or 'b'})
-        -- Build the provider result before timing. The public apply call includes
-        -- finding eligible windows and recovering the folds closed in each.
-        local update = ranges()
-        local start = vim.uv.hrtime()
+        local offset = shift and i % 2 or 0
+        local update = ranges(offset)
+        local start
+        if shift then
+            -- Include on_lines in this workload. It translates the previous
+            -- provider ranges before the replacement result is available.
+            start = vim.uv.hrtime()
+            api.nvim_buf_set_lines(buf, 0, 1 - offset, true, offset == 1 and {'inserted'} or {})
+        else
+            -- Keep the original apply-only workloads comparable across PRs.
+            api.nvim_buf_set_text(buf, 1, 0, 1, 1, {i % 2 == 0 and 'a' or 'b'})
+            start = vim.uv.hrtime()
+        end
         local applied = ufo.applyFolds(buf, update)
         local elapsed = (vim.uv.hrtime() - start) / 1e6
         assert(applied == win)
+        if closed and (i == 120 or i == 121) then closedFolds(wins, update, false) end
         if i > 20 then table.insert(times, elapsed) end
     end
     table.sort(times)
-    io.stdout:write(('%d rows, %d folds, %d window(s): %.3f ms\n'):format(lines, count, windows, times[51]))
+    local workload = shift and 'row shift + apply' or 'apply'
+    io.stdout:write(('%d rows, %d folds, %d window(s), %d closed/window, %s: %.3f ms\n')
+        :format(lines, count, windows, closed and count / 2 or 0, workload, times[51]))
     io.stdout:flush()
     if windows == 2 then vim.cmd('close') end
     api.nvim_buf_delete(buf, {force = true})
@@ -47,6 +82,8 @@ local function run()
     ufo.setup({provider_selector = function() return '' end})
     for _, shape in ipairs({{2500, 250}, {20000, 20}}) do
         for windows = 1, 2 do measure(shape[1], shape[2], windows) end
+        measure(shape[1], shape[2], 2, true, false)
+        measure(shape[1], shape[2], 2, true, true)
     end
     ufo.disable()
 end
