@@ -120,7 +120,11 @@ custom functions that return ranges or a promise. A provider can request the nex
 by raising or rejecting with `UfoFallbackException`. A successful empty list ends the search.
 Other errors propagate. Use `:UfoInspect` to see the configured order and selected provider.
 
-Neovim client attachment and detachment refresh LSP folding for the affected buffer.
+If no LSP adapter is ready, UFO immediately tries the next provider.
+Neovim client attachment and detachment refresh folding for the affected
+buffer. Starting or stopping the Coc folding extension refreshes all buffers
+that use the LSP provider. A late response cannot overwrite a newer provider
+request or a later call to `ufo.applyFolds(bufnr, ranges)`.
 
 For built-in Neovim LSP, the attached server must support
 `textDocument/foldingRange`. If your client configuration needs to advertise
@@ -140,12 +144,20 @@ vim.lsp.enable('gopls')
 
 UFO can also use an initialized coc.nvim client. The Tree-sitter
 provider needs a parser and a `queries/<lang>/folds.scm` query on the runtime
-path. To opt out of provider folding for a filetype, return `''` from the selector.
+path. UFO retries missing parsers and queries on the next update. Run
+`:UfoEnableFold` to request ranges immediately after installing a parser.
+To opt out of provider folding for a filetype, return `''` from the selector.
 
 ### Configuration options
 
 Pass these fields to `require('ufo').setup({...})`. Filetype-specific tables
 use their `default` entry when the current filetype has no entry.
+
+Calling `setup()` again closes the preview, replaces the configuration and
+reattaches visible buffers. Omitted options return to their defaults. Use
+`:UfoDisable` and `:UfoEnable` to restart with the existing configuration.
+When UFO detaches or shuts down, it restores the window's original `foldtext`
+and `fillchars` if those options still have the values UFO installed.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -185,6 +197,13 @@ The preview shows the enclosing fold headers in its title, or in Neovim's messag
 when the preview has no border. Use the hierarchy mappings from the source
 or preview window. Moving between ranges keeps the source cursor and folds in place.
 Set either mapping to an empty string in `preview.mappings` to disable it.
+
+Each preview owns anonymous scratch buffers for its text, header and scrollbar.
+Closing the preview releases them and restores any buffer-local mappings it
+temporarily replaced. Mappings you edit while the preview is open take precedence.
+By default, previews include one following line when available, except for
+comment folds. Pass `false` as the second argument to
+`peekFoldedLinesUnderCursor` to omit that line.
 
 The preview also supports these mouse actions.
 
@@ -267,8 +286,9 @@ require('ufo').setup({
         mappings = {
             scrollU = '<C-u>',
             scrollD = '<C-d>',
-            jumpTop = '[',
-            jumpBot = ']'
+            -- Leave [f and ]f available for parent and child navigation.
+            jumpTop = 'gg',
+            jumpBot = 'G'
         }
     },
     provider_selector = function(bufnr, filetype, buftype)

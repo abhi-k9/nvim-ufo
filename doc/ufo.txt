@@ -34,12 +34,22 @@ preserve 'foldlevel' so that refreshing the ranges keeps open folds visible.
 Use |zc| and |zo| for individual folds. Splits share provider ranges and keep
 their own open and closed folds.
 
+Calling setup() again closes any preview, replaces the configuration and
+reattaches visible buffers. Omitted options return to their defaults.
+Use :UfoDisable and :UfoEnable to reuse the current options.
+
 ==============================================================================
 Choosing providers                                        *nvim-ufo-providers*
 
 The default order is LSP followed by indentation. The LSP provider uses an
 attached client with folding support. Tree-sitter needs a parser and folding
 queries for the language. The marker provider reads 'foldmarker'.
+
+If no LSP adapter is ready, UFO tries the next provider immediately. Native
+client attachment and detachment refresh the affected buffer. Starting or
+stopping the Coc folding extension refreshes every buffer using LSP. Missing
+Tree-sitter parsers and queries are retried on the next update. To refresh
+immediately, run :UfoEnableFold.
 
 To choose a chain by filetype, pass a selector in your setup call. >lua
 
@@ -75,7 +85,9 @@ Commands and troubleshooting                               *nvim-ufo-commands*
     again after explicitly detaching it.
 
 :UfoEnable / :UfoDisable                             *:UfoEnable* *:UfoDisable*
-    Enable or disable the plugin across buffers.
+    Enable or disable the plugin across buffers. Detaching a buffer or
+    disabling UFO restores the original window-local 'foldtext' and
+    'fillchars' values unless you changed them after UFO set them.
 
 If no folds appear, run :UfoInspect in the affected window. A status of
 "stop" means updates are paused. A status of "pending" means UFO has ranges
@@ -97,12 +109,16 @@ getFolds(bufnr, providerName)
 applyFolds(bufnr, ranges)
     Apply resolved ranges synchronously to eligible windows showing the
     attached buffer. Returns an updated window ID, or -1 if no window was
-    updated.
+    updated. Applying ranges supersedes outstanding provider requests for
+    this buffer. Later edits can request fresh ranges. Pause automatic
+    updates with :UfoDisableFold to manage ranges yourself.
 
 peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
     Return the preview window ID on success, or nil if no preview opens.
-    Pass true to enter the preview. The next line after the fold is included
-    by default.
+    Pass true to enter the preview. By default, a preview includes the next
+    line if available, except for comment folds. Pass false as the second
+    argument to omit that line. Closing the preview releases its anonymous
+    buffers and restores local mappings that still belong to UFO.
 
 closeFoldsWith([level])
     Close folds deeper than level while preserving 'foldlevel'. A mapping
