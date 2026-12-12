@@ -19,7 +19,7 @@ local disposables = {}
 
 local function createEvents()
     local gid = api.nvim_create_augroup('Ufo', {})
-    api.nvim_create_autocmd({'BufWinEnter', 'TextChanged', 'BufWritePost'}, {
+    api.nvim_create_autocmd({'BufWinEnter', 'BufLeave', 'WinLeave', 'WinNew', 'TextChanged', 'BufWritePost'}, {
         group = gid,
         callback = function(ev)
             event:emit(ev.event, ev.buf)

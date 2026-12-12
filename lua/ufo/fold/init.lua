@@ -38,18 +38,56 @@ local function tryUpdateFold(bufnr)
     end)
 end
 
-local function setFoldText(bufnr)
-    if not config.override_foldtext then
+-- Neovim remembers window-local options per buffer. Restore the local
+-- value (including an empty 'fillchars' that inherits the global setting).
+local windowOptions = {}
+local foldtext = "v:lua.require'ufo.main'.foldtext()"
+
+local function restoreOptions(id)
+    local saved = windowOptions[id]
+    windowOptions[id] = nil
+    if not saved or not utils.isWinValid(id) or api.nvim_win_get_buf(id) ~= saved.bufnr then
         return
     end
+    local wo = vim.wo[id][0]
+    -- Respect later changes made by the user or another plugin.
+    if wo.foldtext == foldtext then
+        wo.foldtext = saved.foldtext
+    end
+    if wo.fillchars == saved.installed then
+        wo.fillchars = saved.fillchars
+    end
+end
+
+local function setWindowOptions(id, bufnr, parent)
+    if not config.override_foldtext or windowOptions[id] or not manager:get(bufnr) then
+        return
+    end
+    local wo = vim.wo[id][0]
+    local saved = {bufnr = bufnr, foldtext = wo.foldtext, fillchars = wo.fillchars}
+    -- A split inherits the source window's overrides. Its original values
+    -- are the ones we saved for that source before installing the renderer.
+    if parent and parent.bufnr == bufnr then
+        if wo.foldtext == foldtext then
+            saved.foldtext = parent.foldtext
+        end
+        if wo.fillchars == parent.installed then
+            saved.fillchars = parent.fillchars
+        end
+    end
+    windowOptions[id] = saved
+    wo.foldtext = foldtext
+    utils.winCall(id, function()
+        vim.opt_local.fillchars:append({fold = ' '})
+    end)
+    saved.installed = wo.fillchars
+end
+
+local function setFoldText(bufnr)
     local winid, windows = utils.getWinByBuf(bufnr)
     for _, id in ipairs(windows or {winid}) do
         if utils.isWinValid(id) then
-            utils.winCall(id, function()
-                cmd([[
-                    setl foldtext=v:lua.require'ufo.main'.foldtext()
-                    setl fillchars+=fold:\ ]])
-            end)
+            setWindowOptions(id, bufnr)
         end
     end
 end
@@ -209,7 +247,33 @@ function Fold:initialize(ns)
     self.disposables = {}
     table.insert(self.disposables, disposable:create(function()
         self.initialized = false
+        for id in pairs(windowOptions) do
+            restoreOptions(id)
+        end
     end))
+    event:on('BufDetach', function(bufnr)
+        for id, saved in pairs(windowOptions) do
+            if saved.bufnr == bufnr then
+                restoreOptions(id)
+            end
+        end
+    end, self.disposables)
+    event:on('WinClosed', function(id)
+        windowOptions[id] = nil
+    end, self.disposables)
+    event:on('WinNew', function(bufnr)
+        local parent = windowOptions[vim.fn.win_getid(vim.fn.winnr('#'))]
+        setWindowOptions(api.nvim_get_current_win(), bufnr, parent)
+    end, self.disposables)
+    -- BufWinLeave only fires for the last window displaying a buffer.
+    -- During a window switch BufLeave is followed by WinLeave, so reinstall
+    -- the overrides in the still-visible window in that case.
+    event:on('BufLeave', function()
+        restoreOptions(api.nvim_get_current_win())
+    end, self.disposables)
+    event:on('WinLeave', function(bufnr)
+        setWindowOptions(api.nvim_get_current_win(), bufnr)
+    end, self.disposables)
     event:on('BufWinEnter', function(bufnr)
         bufnr = bufnr or api.nvim_get_current_buf()
         local fb = manager:get(bufnr)

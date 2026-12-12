@@ -1,0 +1,83 @@
+local api = vim.api
+local ufo = require('ufo')
+
+local function checkPreview(buf)
+    -- Users can have ordinary modified buffers with any of the old scratch names.
+    local existing = {}
+    for _, name in ipairs({'UfoPreviewFloatWin', 'UfoPreviewWinBar', 'UfoPreviewScrollBar'}) do
+        local other = api.nvim_create_buf(true, false)
+        api.nvim_buf_set_name(other, name)
+        api.nvim_buf_set_lines(other, 0, -1, false, {'unsaved text'})
+        table.insert(existing, other)
+    end
+
+    local function original() return '<Esc>' end
+    vim.keymap.set('n', '<Tab>', original, {buffer = buf, expr = true, desc = 'original', silent = true})
+    vim.keymap.set('n', 'q', 'gg', {desc = 'global'})
+    local function peek(kind)
+        ufo.applyFolds(buf, {{startLine = 0, endLine = 3, kind = kind}})
+        vim.cmd('silent! 1foldclose')
+        api.nvim_win_set_cursor(0, {1, 0})
+        local win = assert(ufo.peekFoldedLinesUnderCursor())
+        local scratch = api.nvim_win_get_buf(win)
+        assert(vim.bo[scratch].buftype == 'nofile' and not vim.bo[scratch].buflisted)
+        assert(api.nvim_buf_line_count(scratch) == (kind == 'comment' and 4 or 5))
+        return win, scratch
+    end
+
+    local win, scratch = peek('region')
+    vim.keymap.set('n', '[f', 'G', {buffer = buf, desc = 'replacement'})
+    vim.cmd('normal q')
+    assert(not api.nvim_win_is_valid(win) and not api.nvim_buf_is_valid(scratch))
+    local tab = vim.fn.maparg('<Tab>', 'n', false, true)
+    assert(tab.callback == original and tab.desc == 'original' and tab.silent == 1)
+    assert(tab.expr == 1 and tab.replace_keycodes == 1)
+    assert(vim.fn.maparg('[f', 'n', false, true).desc == 'replacement')
+    assert(vim.fn.maparg('q', 'n', false, true).buffer == 0)
+
+    win, scratch = peek('comment')
+    api.nvim_win_close(win, true)
+    assert(vim.wait(1000, function() return not api.nvim_buf_is_valid(scratch) end))
+    win, scratch = peek('region')
+    ufo.detach(buf)
+    assert(not api.nvim_win_is_valid(win) and not api.nvim_buf_is_valid(scratch))
+    assert(vim.fn.maparg('<Tab>', 'n', false, true).callback == original)
+    ufo.attach(buf)
+    peek('region')
+    ufo.disable()
+    for _, other in ipairs(existing) do
+        assert(api.nvim_buf_is_valid(other) and vim.bo[other].modified)
+        assert(api.nvim_buf_get_lines(other, 0, -1, false)[1] == 'unsaved text')
+    end
+end
+
+local function run()
+    local buf = api.nvim_get_current_buf()
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'first', 'second', 'third', 'last', 'context'})
+    vim.wo.foldlevel = 99
+    local custom = "'my header'"
+    vim.wo[0][0].foldtext = custom
+    vim.wo[0][0].fillchars = 'fold:+'
+    ufo.setup({provider_selector = function() return '' end, preview = {win_config = {maxheight = 2}}})
+    checkPreview(buf)
+    assert(vim.wo.foldtext == custom and vim.wo.fillchars == 'fold:+')
+    assert(vim.fn.foldtextresult(1) == 'my header')
+
+    ufo.enable()
+    local first = api.nvim_get_current_win()
+    vim.cmd('vsplit')
+    assert(vim.wo.foldtext ~= custom)
+    vim.wo[0][0].fillchars = 'fold:*'
+    ufo.detach(buf)
+    assert(vim.wo.foldtext == custom and vim.wo.fillchars == 'fold:*')
+    assert(vim.wo[first].foldtext == custom and vim.wo[first].fillchars == 'fold:+')
+    ufo.disable()
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+    io.stderr:write(err, '\n')
+    vim.cmd('cquit 1')
+end
+print('Lifecycle checks passed')
+vim.cmd('qa!')

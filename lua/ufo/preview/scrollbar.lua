@@ -7,7 +7,6 @@ local FloatWin = require('ufo.preview.floatwin')
 ---@class UfoPreviewScrollBar : UfoPreviewFloatWin
 ---@field winid number
 ---@field bufnr number
----@field bufferName string
 local ScrollBar = setmetatable({}, {__index = FloatWin})
 
 function ScrollBar:build()
@@ -96,11 +95,6 @@ function ScrollBar:display()
     vim.bo[self.bufnr].modifiable = false
     self:update()
     return self.winid
-end
-
-function ScrollBar:initialize()
-    self.bufferName = 'UfoPreviewScrollBar'
-    return self
 end
 
 return ScrollBar

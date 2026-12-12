@@ -5,76 +5,47 @@ local api = vim.api
 
 ---@class UfoPreviewKeymap
 ---@field ns number
----@field bufnr number
----@field keyMessages table
----@field keyMapsBackup table
-local Keymap = {
-    keyBackup = {}
-}
+---@field restore fun()
+local Keymap = {}
 
-local function setKeymaps(bufnr, keyMessages)
-    local opts = {noremap = true, nowait = true}
-    local rhsFmt = [[<Cmd>lua require('ufo.lib.event'):emit('OnBufRemap', %d, %q)<CR>]]
-    for msg, key in pairs(keyMessages) do
-        local lhs = key
-        local rhs = rhsFmt:format(bufnr, msg)
-        api.nvim_buf_set_keymap(bufnr, 'n', lhs, rhs, opts)
+local function setKeymaps(bufnr, mappings)
+    local backups = {}
+    api.nvim_buf_call(bufnr, function()
+        for msg, key in pairs(mappings) do
+            -- maparg resolves aliases such as <Tab> and <C-I>. A global
+            -- mapping becomes visible again as soon as our local one is gone.
+            local saved = vim.fn.maparg(key, 'n', false, true)
+            local function dispatch()
+                event:emit('OnBufRemap', bufnr, msg)
+            end
+            vim.keymap.set('n', key, dispatch, {buffer = bufnr, nowait = true})
+            table.insert(backups, {key = key, saved = saved, callback = dispatch})
+        end
+    end)
+    return function()
+        if not utils.isBufLoaded(bufnr) then
+            return
+        end
+        api.nvim_buf_call(bufnr, function()
+            for i = #backups, 1, -1 do
+                local entry = backups[i]
+                local current = vim.fn.maparg(entry.key, 'n', false, true)
+                -- Respect replacements made by the user while peeking.
+                if current.callback == entry.callback then
+                    vim.keymap.del('n', entry.key, {buffer = bufnr})
+                    if entry.saved.buffer == 1 then
+                        vim.fn.mapset('n', false, entry.saved)
+                    end
+                end
+            end
+        end)
     end
 end
 
-function Keymap:setKeymaps()
-    setKeymaps(self.bufnr, self.keyMessages)
-end
-
-function Keymap:restoreKeymaps()
-    if utils.isBufLoaded(self.bufnr) then
-        for _, key in pairs(self.keyMessages) do
-            pcall(api.nvim_buf_del_keymap, self.bufnr, 'n', key)
-        end
-        for _, k in ipairs(self.keyBackup) do
-            api.nvim_buf_set_keymap(self.bufnr, 'n', k.lhs, k.rhs, k.opts)
-        end
-    end
-    self.keyBackup = {}
-end
-
-function Keymap:saveKeymaps()
-    local keys = {}
-    for _, v in pairs(self.keyMessages) do
-        if v:match('^<.*>$') then
-            v = v:upper()
-        end
-        keys[v] = true
-    end
-    for _, k in ipairs(api.nvim_buf_get_keymap(self.bufnr, 'n')) do
-        if keys[k.lhs] then
-            local opts = {
-                callback = k.callback,
-                expr = k.expr == 1,
-                noremap = k.noremap == 1,
-                nowait = k.nowait == 1,
-                silent = k.silent == 1
-            }
-            table.insert(self.keyBackup, {lhs = k.lhs, rhs = k.rhs or '', opts = opts})
-        end
-    end
-end
-
----
----@param bufnr number
----@param floatBufnr number Scratch buffer displaying the folded lines.
----@param namespace number
----@param keyMessages table
----@param floatKeyMessages table
----@return UfoPreviewKeymap
 function Keymap:attach(bufnr, floatBufnr, namespace, keyMessages, floatKeyMessages)
-    self.bufnr = bufnr
     self.ns = namespace
-    self.keyMessages = keyMessages
-    -- The source buffer stays editable while the preview is open. Save the
-    -- local mappings we shadow so closing the preview can restore them.
-    self:saveKeymaps()
-    self:setKeymaps()
+    self.restore = setKeymaps(bufnr, keyMessages)
+    -- The scratch buffer and all its local mappings die with the session.
     setKeymaps(floatBufnr, floatKeyMessages)
     vim.on_key(function(char)
         local b1, b2, b3 = char:byte(1, -1)
@@ -94,7 +65,8 @@ end
 
 function Keymap:dispose()
     vim.on_key(nil, self.ns)
-    self:restoreKeymaps()
+    self.restore()
+    self.restore = nil
 end
 
 return Keymap

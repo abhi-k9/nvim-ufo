@@ -7,7 +7,6 @@ local FloatWin = require('ufo.preview.floatwin')
 ---@class UfoPreviewWinBar : UfoPreviewFloatWin
 ---@field winid number
 ---@field bufnr number
----@field bufferName string
 ---@field virtTextId number
 ---@field virtText UfoExtmarkVirtTextChunk[]
 local WinBar = setmetatable({}, {__index = FloatWin})
@@ -67,12 +66,6 @@ function WinBar:display()
     end
     self:update()
     return self.winid
-end
-
-function WinBar:initialize()
-    self.bufferName = 'UfoPreviewWinBar'
-    self.virtTextId = nil
-    return self
 end
 
 return WinBar
