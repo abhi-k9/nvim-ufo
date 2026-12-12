@@ -15,12 +15,12 @@ local function fillSlots(marks, len, concealLevel)
     local res = {}
     local prioritySlots = {}
     local hlGroups = highlight.hlGroups()
-    local concealEabnled = concealLevel > 0
+    local concealEnabled = concealLevel > 0
     for _, m in ipairs(marks) do
         ---@type 'string'|'number'
         local hlGroup = m[5]
         local cchar = m[7]
-        local isConcealSlot = concealEabnled and cchar
+        local isConcealSlot = concealEnabled and cchar
         if isConcealSlot or hlGroup and hlGroups[hlGroup].foreground then
             local col, endCol, priority = m[2], m[4], m[6]
             if endCol == -1 then
@@ -167,15 +167,22 @@ function M.setVirtText(bufnr, ns, row, col, virtText, opts)
     return extmark.setVirtText(bufnr, ns, row, col, virtText, opts)
 end
 
-function M.getLineExtMarkIds(bufnr, lnum, namespaces)
-    return extmark.getIdsByRange(bufnr, {lnum - 1, 0}, {lnum, 0}, namespaces)
+-- Keep the exact decorations used for a header. A provider may change the
+-- text, priority or position of a mark without changing its ID.
+function M.lineDecorations(bufnr, lnum, len, namespaces)
+    local highlights, inlays = extmark.getHighlightsAndInlayByRange(
+        bufnr, {lnum - 1, 0}, {lnum - 1, len}, namespaces)
+    return {highlights = highlights, inlays = inlays}
 end
 
 function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
     local len = #text
-    local extMarks, inlayMarks = extmark.getHighlightsAndInlayByRange(bufnr, {lnum - 1, 0}, {lnum - 1, len}, namespaces)
+    local decorations = M.lineDecorations(bufnr, lnum, len, namespaces)
+    local extMarks = decorations.highlights
+    -- Sorting and consuming inline chunks must leave the snapshot intact.
+    local inlayMarks = vim.list_slice(decorations.inlays)
     if len == 0 and #inlayMarks == 0 then
-        return {{'', 'UfoFoldedFg'}}
+        return {{'', 'UfoFoldedFg'}}, decorations
     end
     local tsMarks = treesitter.getHighlightsByRange(bufnr, {lnum - 1, 0}, {lnum - 1, len})
 
@@ -243,7 +250,7 @@ function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
             chunk[2] = 'UfoFoldedFg'
         end
     end
-    return virtText
+    return virtText, decorations
 end
 
 ---Prefer use nvim_buf_set_extmark rather than matchaddpos, only use matchaddpos if buffer is shared

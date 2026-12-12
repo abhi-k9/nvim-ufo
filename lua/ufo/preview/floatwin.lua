@@ -10,7 +10,6 @@ local utils = require('ufo.utils')
 ---@field ns number
 ---@field winid number
 ---@field bufnr number
----@field bufferName string
 ---@field width number
 ---@field height number
 ---@field anchor string|'SW'|'NW'
@@ -121,7 +120,8 @@ function FloatWin:build(winid, height, border, isAbove)
 end
 
 function FloatWin:validate()
-    return utils.isWinValid(rawget(self, 'winid'))
+    local win = rawget(self, 'winid')
+    return utils.isWinValid(win) and api.nvim_win_get_buf(win) == rawget(self, 'bufnr')
 end
 
 function FloatWin.getConfig()
@@ -147,20 +147,15 @@ function FloatWin:call(executor)
 end
 
 function FloatWin:getBufnr()
-    if utils.isBufLoaded(rawget(self, 'bufnr')) then
-        return self.bufnr
+    -- The header and scrollbar inherit methods from FloatWin. Never inherit
+    -- its buffer handle or adopt a user's buffer by matching a filename.
+    local buf = rawget(self, 'bufnr')
+    if not utils.isBufLoaded(buf) then
+        buf = api.nvim_create_buf(false, true)
+        vim.bo[buf].bufhidden = 'hide'
+        self.bufnr = buf
     end
-    -- The preview, header and scrollbar each own a named scratch buffer.
-    -- Closing their windows hides the buffers for reuse on the next peek.
-    local bufnr = fn.bufnr('^' .. self.bufferName .. '$')
-    if bufnr > 0 then
-        self.bufnr = bufnr
-    else
-        self.bufnr = api.nvim_create_buf(false, true)
-        api.nvim_buf_set_name(self.bufnr, self.bufferName)
-        vim.bo[self.bufnr].bufhidden = 'hide'
-    end
-    return self.bufnr
+    return buf
 end
 
 function FloatWin:setContent(text)
@@ -211,8 +206,11 @@ function FloatWin:refreshTopline()
     self.topline = fn.line('w0', self.winid)
 end
 
-function FloatWin:initialize(ns, config)
-    self.ns = ns
+function FloatWin.validateConfig(config)
+    vim.validate('preview.win_config', config, 'table')
+    vim.validate('preview.win_config.maxheight', config.maxheight, 'number')
+    vim.validate('preview.win_config.winblend', config.winblend, 'number')
+    vim.validate('preview.win_config.winhighlight', config.winhighlight, 'string')
     local border = config.border
     local tBorder = type(border)
     if tBorder == 'string' then
@@ -225,15 +223,20 @@ function FloatWin:initialize(ns, config)
     else
         error('error border config')
     end
-    self.bufferName = 'UfoPreviewFloatWin'
+end
+
+function FloatWin:initialize(ns, config)
+    self.ns = ns
     self.config = config
-    return self
 end
 
 function FloatWin:dispose()
     self:close()
-    pcall(api.nvim_buf_delete, self.bufnr, {force = true})
+    local buf = rawget(self, 'bufnr')
     self.bufnr = nil
+    if buf and api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == 'nofile' then
+        api.nvim_buf_delete(buf, {force = true})
+    end
 end
 
 return FloatWin

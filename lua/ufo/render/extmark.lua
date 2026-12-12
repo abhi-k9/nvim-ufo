@@ -2,17 +2,6 @@ local api = vim.api
 
 local M = {}
 
-function M.getIdsByRange(bufnr, startRange, endRange, namespaces)
-    local ids = {}
-    for _, ns in pairs(namespaces or {}) do
-        local marks = api.nvim_buf_get_extmarks(bufnr, ns, startRange, endRange, {})
-        for _, m in ipairs(marks) do
-            table.insert(ids, m[1])
-        end
-    end
-    return ids
-end
-
 ---
 ---@param bufnr number
 ---@param startRange number[]
@@ -39,12 +28,12 @@ function M.getHighlightsAndInlayByRange(bufnr, startRange, endRange, namespaces)
                 if er > endRow or er == endRow and ec > endCol then
                     er, ec = endRow, endCol
                 end
-                table.insert(hlRes, {sr, sc, er, ec, hlGroup, priority, conceal})
+                table.insert(hlRes, {sr, sc, er, ec, hlGroup, priority, conceal, ns})
             end
             -- Inline text occupies display cells without consuming source bytes.
             -- Keep its insertion column separate from the highlight spans.
             if details.virt_text_pos == 'inline' then
-                table.insert(inlayRes, {sr, sc, details.virt_text, priority})
+                table.insert(inlayRes, {sr, sc, details.virt_text, priority, ns})
             end
         end
     end

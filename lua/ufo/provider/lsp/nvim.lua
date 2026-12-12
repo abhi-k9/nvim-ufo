@@ -6,10 +6,7 @@ local log = require('ufo.lib.log')
 local foldingrange = require('ufo.model.foldingrange')
 
 ---@class UfoLspNvimClient
----@field initialized boolean
-local NvimClient = {
-    initialized = true
-}
+local NvimClient = {}
 
 local errorCodes = vim.lsp.protocol.ErrorCodes
 

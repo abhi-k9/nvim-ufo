@@ -72,8 +72,11 @@ end
 local function checkTreesitterRange()
     local buf = api.nvim_create_buf(false, false)
     api.nvim_buf_set_lines(buf, 0, -1, true, {'do', '  print(1)', 'end'})
-    vim.bo[buf].filetype = 'lua'
+    vim.bo[buf].filetype = 'ufo_late_lua'
     ufo.attach(buf)
+    local ok, err = pcall(ufo.getFolds, buf, 'treesitter')
+    assert(not ok and tostring(err):find('UfoFallbackException'))
+    vim.treesitter.language.register('lua', 'ufo_late_lua')
     -- Query packs can use #make-range! to fold between two single-line captures.
     vim.treesitter.query.set('lua', 'folds', [[
         ((do_statement "do" @_start "end" @_end)
@@ -148,6 +151,12 @@ local function run()
     requests[#requests - 1](older)
     settle(previous)
     assert(fb.foldRanges == newer, 'older response replaced newer folds')
+
+    update = fold.update(bufnr)
+    assert(ufo.applyFolds(bufnr, newer) ~= -1)
+    requests[#requests](older)
+    settle(update)
+    assert(fb.foldRanges == newer and vim.fn.foldlevel(1) == 0, 'late provider replaced explicit ranges')
 
     update = fold.update(bufnr)
     local countBeforeEdit = #requests

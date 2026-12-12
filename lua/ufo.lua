@@ -1,14 +1,13 @@
 assert(vim.fn.has('nvim-0.12') == 1, 'nvim-ufo requires Neovim 0.12.0 or later')
 local api = vim.api
 
----Public API for configurations, mappings and other plugins. setup() supplies
----the options before enable() loads the internal modules that consume them.
+---Public API for configurations, mappings and other plugins.
 ---@class Ufo
 local M = {}
 
 ---Preview the closed fold under the cursor. Moving the cursor in the source window closes the preview.
 ---@param enter? boolean enter the floating window, default value is false
----@param nextLineIncluded? boolean include the next line of last line of closed fold, default is true
+---@param nextLineIncluded? boolean Include a trailing context line for non-comment previews (default true).
 ---@return number? winid return the winid if successful, otherwise return nil
 function M.peekFoldedLinesUnderCursor(enter, nextLineIncluded)
     return require('ufo.preview'):peekFoldedLinesUnderCursor(enter, nextLineIncluded)
@@ -49,12 +48,8 @@ end
 ---@param kinds? UfoFoldingRangeKind[] kind in ranges, get default kinds from `config.close_fold_kinds_for_ft`
 function M.openFoldsExceptKinds(kinds)
     if not kinds then
-        local c = require('ufo.config')
-        if c.close_fold_kinds and not vim.tbl_isempty(c.close_fold_kinds) then
-            kinds = c.close_fold_kinds
-        else
-            kinds = c.close_fold_kinds_for_ft[vim.bo.ft] or c.close_fold_kinds_for_ft.default
-        end
+        local byFiletype = require('ufo.config').options.close_fold_kinds_for_ft
+        kinds = byFiletype[vim.bo.ft] or byFiletype.default
     end
     return require('ufo.action').openFoldsExceptKinds(kinds)
 end
@@ -130,7 +125,7 @@ function M.getFolds(bufnr, providerName)
 end
 
 ---Apply resolved ranges synchronously to eligible windows showing the buffer.
----Await an asynchronous provider before passing its ranges here.
+---This supersedes outstanding provider requests for the same buffer.
 ---@param bufnr number
 ---@param ranges UfoFoldingRange[]
 ---@return number winid return the winid if successful, otherwise return -1
@@ -140,11 +135,15 @@ function M.applyFolds(bufnr, ranges)
     return require('ufo.fold').apply(bufnr, ranges, true)
 end
 
----Setup configuration and enable ufo
+---Replace the configuration and restart UFO. Omitted options regain their defaults.
 ---@param opts? UfoConfig
 function M.setup(opts)
-    opts = opts or {}
-    M._config = opts
+    local config = require('ufo.config')
+    -- Validate before tearing down the current sessions. Modules stay loaded
+    -- across restarts and read the new options when they initialize.
+    local options = config.build(opts or {})
+    M.disable()
+    config.options = options
     M.enable()
 end
 

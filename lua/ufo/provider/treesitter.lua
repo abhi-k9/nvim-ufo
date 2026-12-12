@@ -2,10 +2,7 @@ local bufmanager = require('ufo.bufmanager')
 local foldingrange = require('ufo.model.foldingrange')
 
 ---@class UfoTreesitterProvider
----@field hasProviders table<string, boolean>
-local Treesitter = {
-    hasProviders = {}
-}
+local Treesitter = {}
 
 -- Query packs can still use #make-range! even when nvim-treesitter no longer
 -- registers it. Read its two named captures when collecting folds below.
@@ -61,14 +58,10 @@ function Treesitter.getFolds(bufnr)
         end
         return
     end
-    local self = Treesitter
-    local ft = buf:filetype()
-    if self.hasProviders[ft] == false then
-        error('UfoFallbackException')
-    end
+    -- Parsers and queries can be registered after the first request. Let
+    -- Neovim cache successful lookups and retry misses on the next update.
     local parser = vim.treesitter.get_parser(bufnr)
     if not parser then
-        self.hasProviders[ft] = false
         error('UfoFallbackException')
     end
     parser:parse()
@@ -88,15 +81,10 @@ function Treesitter.getFolds(bufnr)
         end
     end)
     if not hasQuery then
-        self.hasProviders[ft] = false
         error('UfoFallbackException')
     end
     foldingrange.sortRanges(ranges)
     return ranges
-end
-
-function Treesitter:dispose()
-    self.hasProviders = {}
 end
 
 return Treesitter

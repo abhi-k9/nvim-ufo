@@ -18,7 +18,6 @@ local highlight = require('ufo.highlight')
 
 ---@class UfoPreview
 ---@field initialized boolean
----@field disposables UfoDisposable[]
 ---@field detachDisposables UfoDisposable[]
 ---@field ns number
 ---@field winid number
@@ -133,6 +132,7 @@ end
 
 local function onBufRemap(bufnr, str)
     local self = Preview
+    local session = self.detachDisposables
     local isNormalBuf = bufnr == self.bufnr
     if str == 'switch' then
         if isNormalBuf then
@@ -167,11 +167,15 @@ local function onBufRemap(bufnr, str)
         self:scroll('Y', isNormalBuf)
     elseif str == 'wheelUp' or str == 'wheelDown' then
         promise.resolve():thenCall(function()
-            self:viewChanged()
+            if self.detachDisposables == session and self.validate() then
+                self:viewChanged()
+            end
         end)
     elseif str == 'onKey' then
         promise.resolve():thenCall(function()
-            Preview:afterKey()
+            if self.detachDisposables == session then
+                self:afterKey()
+            end
         end)
     end
 end
@@ -179,13 +183,30 @@ end
 function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     self:detach()
     local disposables = {}
-    event:on('WinClosed', function()
-        promise.resolve():thenCall(function()
-            if not self.validate() then
-                self:detach()
+    self.detachDisposables = disposables
+    local function closeLater()
+        -- A new peek may own the floats by the time textlock is released
+        -- or Neovim finishes closing the source window.
+        vim.schedule(function()
+            if self.detachDisposables == disposables then
                 self.close()
             end
         end)
+    end
+    event:on('WinClosed', function(closed)
+        if closed == winid or closed == floatwin.winid or
+            floatwin.showScrollBar and closed == scrollbar.winid then
+            closeLater()
+        end
+    end, disposables)
+    event:on('BufDetach', function(buf, textlock)
+        if buf == bufnr then
+            if textlock then
+                closeLater()
+            else
+                self.close()
+            end
+        end
     end, disposables)
     event:on('OnBufRemap', onBufRemap, disposables)
     event:emit('SetOpenFoldHl', false)
@@ -205,6 +226,7 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     self.foldedLnum = foldedLnum
     self.foldedEndLnum = foldedEndLnum
     self.isAbove = isAbove
+    winbar.virtTextId = nil
     local floatBufnr = floatwin:getBufnr()
     local winbarBufnr = winbar:getBufnr()
     vim.bo[floatBufnr].iskeyword = vim.bo[bufnr].iskeyword
@@ -224,23 +246,8 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
         self.foldedEndLnum = nil
         self.isAbove = nil
         self.cursorSignId = nil
-        self.detachDisposables = nil
-        if utils.isBufLoaded(floatBufnr) then
-            api.nvim_buf_clear_namespace(floatBufnr, self.ns, 0, -1)
-            pcall(fn.sign_unplace, 'UfoPreview', {buffer = floatBufnr})
-            if floatwin:validate() then
-                fn.clearmatches(floatwin.winid)
-            end
-            pcall(api.nvim_buf_call, floatBufnr, function()
-                cmd('setl iskeyword<')
-                cmd('setl tabstop<')
-                cmd('setl shiftwidth<')
-            end)
-            pcall(api.nvim_buf_call, winbarBufnr, function()
-                cmd('setl tabstop<')
-                cmd('setl shiftwidth<')
-            end)
-        end
+        self.sourceTick = nil
+        self.rangeEnd = nil
     end))
     table.insert(disposables, keymap:attach(bufnr, floatBufnr, self.ns, self.keyMessages, {
         trace = self.keyMessages.trace,
@@ -250,12 +257,18 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
         close = self.keyMessages.close,
         ['2click'] = '<2-LeftMouse>'
     }))
-    self.detachDisposables = disposables
+    -- Dispose overlays first. They use the main window's layout and each
+    -- owns a separate scratch buffer for the lifetime of this peek.
+    table.insert(disposables, scrollbar)
+    table.insert(disposables, winbar)
+    table.insert(disposables, floatwin)
 end
 
 function Preview:detach()
-    if self.detachDisposables then
-        disposable.disposeAll(self.detachDisposables)
+    local session = self.detachDisposables
+    if session then
+        self.detachDisposables = nil
+        disposable.disposeAll(session)
     end
 end
 
@@ -446,9 +459,7 @@ function Preview.validate()
 end
 
 function Preview.close()
-    floatwin:close()
-    scrollbar:close()
-    winbar:close()
+    Preview:detach()
 end
 
 function Preview:afterKey()
@@ -480,15 +491,9 @@ function Preview:initialize(namespace)
         return
     end
     self.initialized = true
-    local conf = vim.deepcopy(config.preview)
+    local conf = config.options.preview
     self.keyMessages = conf.mappings
-    self.disposables = {}
-    table.insert(self.disposables, disposable:create(function()
-        self.initialized = false
-    end))
-    table.insert(self.disposables, floatwin:initialize(namespace, conf.win_config))
-    table.insert(self.disposables, scrollbar:initialize())
-    table.insert(self.disposables, winbar:initialize())
+    floatwin:initialize(namespace, conf.win_config)
     self.ns = namespace
     self.cursorSignName = highlight.signNames()['UfoPreviewCursorLine']
     return self
@@ -496,8 +501,7 @@ end
 
 function Preview:dispose()
     self:detach()
-    disposable.disposeAll(self.disposables)
-    self.disposables = {}
+    self.initialized = false
 end
 
 return Preview

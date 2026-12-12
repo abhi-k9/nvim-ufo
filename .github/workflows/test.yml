@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04]
         # Linux covers the version range. All three platforms also test 0.12.6.
-        neovim: [v0.12.6, v0.13.0]
+        neovim: [v0.12.0, v0.12.6, v0.13.0]
         include:
           - os: macos-26-intel
             neovim: v0.12.6
@@ -65,4 +65,5 @@ jobs:
           for plugin in deps/base . . deps/base . deps/base deps/base .; do
             echo "Plugin $plugin"
             nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/split-folds.lua'
+            nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/provider.lua'
           done

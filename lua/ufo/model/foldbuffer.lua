@@ -117,7 +117,48 @@ function FoldBuffer:lineKind(winid, lnum)
     return ''
 end
 
+-- Window folds move with edits before the next provider result arrives.
+-- Translate the previous bounds into those same coordinates so a shifted
+-- provider fold cannot be mistaken for a manually created one. on_lines
+-- ends are exclusive, whereas the provider's endLine is inclusive.
+local function shiftRanges(previous, last, newLast)
+    local delta = newLast - last
+    local shifted = {}
+    for _, range in ipairs(previous) do
+        local first, finish = range.startLine, range.endLine
+        if finish < math.min(last, newLast) then
+            shifted[#shifted + 1] = range
+        else
+            if first >= last then
+                first = first + delta
+            elseif first >= newLast then
+                first = newLast
+            end
+            finish = finish >= last and finish + delta or newLast - 1
+            if finish >= first then
+                shifted[#shifted + 1] = {startLine = first, endLine = finish}
+            end
+        end
+    end
+    return shifted
+end
+
 function FoldBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
+    if last ~= lastUpdated and self.appliedRanges then
+        -- Skipped windows may still use an older result. Translate each
+        -- distinct snapshot once and leave provider-owned tables untouched.
+        local shifted = {}
+        local function translate(previous)
+            if not shifted[previous] then
+                shifted[previous] = shiftRanges(previous, last, lastUpdated)
+            end
+            return shifted[previous]
+        end
+        self.appliedRanges = translate(self.appliedRanges)
+        for id, previous in pairs(self.windowRanges) do
+            self.windowRanges[id] = translate(previous)
+        end
+    end
     if self.foldedLineCount == 0 then
         return
     end
@@ -143,28 +184,21 @@ function FoldBuffer:lineIsClosed(lnum)
     return self:foldedLine(lnum) ~= nil
 end
 
----
----@param s number
----@param e number
----@param namespaces number[]
----@return boolean
-function FoldBuffer:openStaleFoldsByRange(s, e, namespaces)
-    if self.foldedLineCount == 0 then
-        return false
-    end
-    local res = false
-    for lnum = s, e do
+-- Only inspect headers drawn in this window. Invalidating the rendered
+-- chunks must leave the extmark that tracks the closed range in place.
+function FoldBuffer:invalidateHeaders(headers, namespaces)
+    local changed = false
+    for lnum in pairs(headers) do
         local fl = self.foldedLines[lnum]
-        if fl then
-            -- Async call, arguments may be invalid
-            local ok, ids = pcall(render.getLineExtMarkIds, self.bufnr, lnum, namespaces)
-            if ok and not fl:validExtIds(ids) then
-                self:openFold(lnum)
-                res = true
+        if fl and fl.decorations then
+            local current = render.lineDecorations(self.bufnr, lnum, #self:lines(lnum)[1], namespaces)
+            if not vim.deep_equal(fl.decorations, current) then
+                fl.virtText, fl.decorations = nil, nil
+                changed = true
             end
         end
     end
-    return res
+    return changed
 end
 
 ---
@@ -212,9 +246,9 @@ end
 ---@param lnum number
 ---@param endLnum number
 ---@param virtText? UfoExtmarkVirtTextChunk[]
----@param namespaces? number[]
+---@param decorations? table
 ---@return boolean
-function FoldBuffer:closeFold(lnum, endLnum, virtText, namespaces)
+function FoldBuffer:closeFold(lnum, endLnum, virtText, decorations)
     local lineCount = self:lineCount()
     endLnum = math.min(endLnum, lineCount)
     if endLnum < lnum then
@@ -229,11 +263,7 @@ function FoldBuffer:closeFold(lnum, endLnum, virtText, namespaces)
         self.foldedLineCount = self.foldedLineCount + 1
         self.foldedLines[lnum] = fl
     end
-    local extIds
-    if namespaces then
-        extIds = render.getLineExtMarkIds(self.bufnr, lnum, namespaces)
-    end
-    fl:updateVirtText(lnum, endLnum, virtText, extIds)
+    fl:updateVirtText(lnum, endLnum, virtText, decorations)
     return true
 end
 

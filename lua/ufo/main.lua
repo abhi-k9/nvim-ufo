@@ -19,7 +19,7 @@ local disposables = {}
 
 local function createEvents()
     local gid = api.nvim_create_augroup('Ufo', {})
-    api.nvim_create_autocmd({'BufWinEnter', 'TextChanged', 'BufWritePost'}, {
+    api.nvim_create_autocmd({'BufWinEnter', 'BufLeave', 'WinLeave', 'WinNew', 'TextChanged', 'BufWritePost'}, {
         group = gid,
         callback = function(ev)
             event:emit(ev.event, ev.buf)
@@ -28,16 +28,7 @@ local function createEvents()
     api.nvim_create_autocmd({'LspAttach', 'LspDetach'}, {
         group = gid,
         callback = function(ev)
-            local fb = fold.get(ev.buf)
-            if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
-                -- LspDetach fires before the client is removed from the buffer.
-                vim.schedule(function()
-                    if fold.get(ev.buf) == fb then
-                        fb.version = -1
-                        fold.update(ev.buf)
-                    end
-                end)
-            end
+            event:emit('LspChanged', ev.buf)
         end
     })
     api.nvim_create_autocmd('OptionSet', {

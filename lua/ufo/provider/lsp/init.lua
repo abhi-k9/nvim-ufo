@@ -1,34 +1,9 @@
 local promise = require('promise')
-local utils = require('ufo.utils')
-local log = require('ufo.lib.log')
 local bufmanager = require('ufo.bufmanager')
 
----@class UfoLSPProvider
----@field provider table
 local LSP = {}
 
-function LSP:hasInitialized()
-    return self.provider and self.provider.initialized
-end
-
-function LSP:initialize()
-    -- The first fold request can precede client startup. Give Coc and the
-    -- native client a chance to initialize before selecting the adapter.
-    return utils.wait(1500):thenCall(function()
-        local module
-        if vim.g.coc_service_initialized == 1 then
-            module = 'coc'
-        elseif package.loaded['vim.lsp'] then
-            module = 'nvim'
-        else
-            module = 'fastfailure'
-        end
-        log.debug(('using %s as a lsp provider'):format(module))
-        self.provider = require('ufo.provider.lsp.' .. module)
-    end)
-end
-
-function LSP:request(bufnr)
+function LSP.getFolds(bufnr)
     local buf = bufmanager:get(bufnr)
     if not buf then
         return promise.resolve()
@@ -37,21 +12,16 @@ function LSP:request(bufnr)
     if bt ~= '' and bt ~= 'acwrite' then
         return bt == 'nofile' and promise.reject('UfoFallbackException') or promise.resolve()
     end
-    return self.provider.requestFoldingRange(bufnr)
-end
-
-function LSP.getFolds(bufnr)
-    local self = LSP
-    if not self:hasInitialized() then
-        return self:initialize():thenCall(function()
-            return self:request(bufnr)
-        end)
+    -- A client can start or stop between edits. Probe cheap readiness flags
+    -- per request and let attach notifications refresh the current folds.
+    local coc = package.loaded['ufo.provider.lsp.coc']
+    if coc and coc.initialized then
+        return coc.requestFoldingRange(bufnr)
     end
-    return self:request(bufnr)
-end
-
-function LSP:dispose()
-    self.provider = nil
+    if package.loaded['vim.lsp'] then
+        return require('ufo.provider.lsp.nvim').requestFoldingRange(bufnr)
+    end
+    return promise.reject('UfoFallbackException')
 end
 
 return LSP

@@ -65,7 +65,9 @@ function Buffer:attach()
         end,
         on_detach = function(name, bufnr)
             if self.attached then
-                event:emit('BufDetach', bufnr)
+                -- Neovim holds textlock here. Listeners that close windows
+                -- or delete other buffers must defer those operations.
+                event:emit('BufDetach', bufnr, true)
             end
         end,
         on_reload = function(name, bufnr)
