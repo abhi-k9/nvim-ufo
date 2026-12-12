@@ -1,5 +1,5 @@
 ---@class UfoConfig
----@field provider_selector? function|table
+---@field provider_selector? UfoProviderSelector|(UfoProviderEnum|function)[]
 ---@field open_fold_hl_timeout? number
 ---@field close_fold_kinds_for_ft? table<string, UfoFoldingRangeKind[]>
 ---@field close_fold_current_line_for_ft? table<string, boolean>
@@ -40,32 +40,22 @@ local def = {
     }
 }
 
----@type UfoConfig
-local Config = {}
-
-
 ---@alias UfoProviderEnum
 ---| 'lsp'
 ---| 'treesitter'
 ---| 'indent'
 ---| 'marker'
 
----
----@param bufnr number
----@param filetype string file type
----@param buftype string buffer type
----@return UfoProviderEnum|''|(UfoProviderEnum|function)[]|function|nil
----Return a single provider or a list in fallback order. An empty string
----disables providers for the buffer. Nil selects the default LSP/indent chain.
----@diagnostic disable-next-line: unused-function, unused-local
-function Config.provider_selector(bufnr, filetype, buftype) end
+---A selector returns one provider or a fallback chain. An empty string disables
+---providers for the buffer. Nil selects the default LSP/indent chain.
+---@alias UfoProviderSelector fun(bufnr: number, filetype: string, buftype: string): UfoProviderEnum|''|(UfoProviderEnum|function)[]|function|nil
 
 local function init()
     local ufo = require('ufo')
     ---@type UfoConfig
     -- setup() leaves the user options on the public module until this first require.
     -- Keep user values and fill missing nested options from the defaults.
-    Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
+    local Config = vim.tbl_deep_extend('keep', ufo._config or {}, def)
     vim.validate("open_fold_hl_timeout", Config.open_fold_hl_timeout, 'number')
     if type(Config.provider_selector) ~= 'table' then
         vim.validate('provider_selector', Config.provider_selector, 'function', true)
@@ -89,8 +79,7 @@ local function init()
         end
     end
     ufo._config = nil
+    return Config
 end
 
-init()
-
-return Config
+return init()

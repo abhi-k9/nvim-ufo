@@ -4,10 +4,8 @@ local promise = require('promise')
 
 ---@class UfoLspCocClient
 ---@field initialized boolean
----@field enabled boolean
 local CocClient = {
-    initialized = false,
-    enabled = false,
+    initialized = false
 }
 
 ---@param action string
@@ -47,7 +45,7 @@ end
 ---@param kind? string|'comment'|'imports'|'region'
 ---@return Promise
 function CocClient.requestFoldingRange(bufnr, kind)
-    if not CocClient.initialized or not CocClient.enabled then
+    if not CocClient.initialized then
         return promise.reject('UfoFallbackException')
     end
     -- The command is registered by coc-extension/index.js and runs against
@@ -56,15 +54,11 @@ function CocClient.requestFoldingRange(bufnr, kind)
 end
 
 function CocClient.handleInitNotify()
-    if not CocClient.initialized then
-        CocClient.initialized = true
-    end
-    CocClient.enabled = true
+    CocClient.initialized = true
 end
 
 function CocClient.handleDisposeNotify()
     CocClient.initialized = false
-    CocClient.enabled = false
 end
 
 return CocClient

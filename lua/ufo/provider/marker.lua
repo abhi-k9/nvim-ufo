@@ -1,75 +1,40 @@
 local uv = vim.uv
-
 local foldingrange = require('ufo.model.foldingrange')
-local bufmanager = require('ufo.bufmanager')
 local utils = require('ufo.utils')
-local event = require('ufo.lib.event')
-local disposable = require('ufo.lib.disposable')
 
--- Cache marker tokens per line. One line can close a fold and open another,
--- so the stack must consume tokens in the order they occurred in the text.
-
----@class UfoMarkerProvider
----@field buffers table
----@field bufNum number
----@field disposables UfoDisposable[]
-local Marker = {}
-
+-- One line can close a fold and open another. Consume tokens in source order.
 local OPEN = -1
 local CLOSE = 1
 
----@class UfoMarkerBuffer
----@field buf UfoBuffer
----@field hrtime number
----@field version number
----@field markerLines table<number, number[]|boolean> Ordered OPEN/CLOSE tokens per line, or false after an edit.
----@field foldmarker string
-local MarkerBuffer = {}
-MarkerBuffer.__index = MarkerBuffer
+---@class UfoMarkerBuffer : UfoLineCache
+---@field lines number[][]
+---@field foldmarker? string
 
-function MarkerBuffer:new(buf)
-    local o = self == MarkerBuffer and setmetatable({}, self) or self
-    o.buf = buf
-    o.hrtime = uv.hrtime()
-    o.version = 0
-    o.markerLines = {}
-    return o
-end
+local Marker = require('ufo.provider.linecache').new()
 
-function MarkerBuffer:getMissHunks(lnum, endLnum)
-    return self.buf:buildMissingHunk(self.markerLines, lnum, endLnum)
-end
-
-function MarkerBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
-    self.markerLines = self.buf:handleLinesChanged(self.markerLines, first, last, lastUpdated)
-end
-
---- Function that returns folds for the provided buffer based in the markers
---- @param bufnr number Vim buffer number
---- @return UfoFoldingRange[]|nil Folds List of marker folds in the buffer, or `nil` if they can not be queried
 function Marker.getFolds(bufnr)
     local winid = utils.getWinByBuf(bufnr)
     if winid < 0 then
         return
     end
 
-    local self = Marker
-    local mb = self:getBuffer(bufnr) or self:addBuffer(bufnr)
-    if not mb then
+    ---@type UfoMarkerBuffer?
+    local cache = Marker:getBuffer(bufnr) or Marker:addBuffer(bufnr)
+    if not cache then
         return
     end
 
-    local buf = mb.buf
+    local buf = cache.buf
     local foldmarker = vim.wo[winid].foldmarker
     local hunks
     local cnt = buf:lineCount()
-    if mb.foldmarker ~= foldmarker then
-        mb.foldmarker = foldmarker
+    if cache.foldmarker ~= foldmarker then
+        cache.foldmarker = foldmarker
         hunks = {{1, cnt}}
     else
-        hunks = mb:getMissHunks(1, cnt)
+        hunks = buf:buildMissingHunk(cache.lines, 1, cnt)
     end
-    local markerLines = mb.markerLines
+    local markerLines = cache.lines
     local startPat, endPat = unpack(vim.split(foldmarker, ',', {plain = true}))
     for _, hunk in ipairs(hunks) do
         local startLnum, endLnum = hunk[1], hunk[2]
@@ -110,8 +75,8 @@ function Marker.getFolds(bufnr)
         end
     end
 
-    mb.version = buf:changedtick()
-    mb.hrtime = uv.hrtime()
+    cache.version = buf:changedtick()
+    cache.hrtime = uv.hrtime()
 
     local ranges = {}
     local stack = {}
@@ -139,84 +104,5 @@ function Marker.getFolds(bufnr)
 
     return ranges
 end
-
----
----@param bufnr number
----@return UfoMarkerBuffer
-function Marker:getBuffer(bufnr)
-    return self.buffers[bufnr]
-end
-
-function Marker:addBuffer(bufnr)
-    local buf = bufmanager:get(bufnr)
-    if not buf then
-        return
-    end
-    self.buffers[bufnr] = MarkerBuffer:new(buf)
-    if self.bufNum == 0 then
-        self.eventsDisposables = self:createEvents()
-    end
-    self.bufNum = self.bufNum + 1
-    return self.buffers[bufnr]
-end
-
-function Marker:removeBuffer(bufnr)
-    if self.bufNum == 0 then
-        return
-    end
-    local ib = self:getBuffer(bufnr)
-    if ib then
-        self.buffers[bufnr] = nil
-        self.bufNum = self.bufNum - 1
-        if self.bufNum == 0 then
-            self:destroyEvents()
-        end
-    end
-end
-
-function Marker:createEvents()
-    local disposables = {}
-    event:on('BufLinesChanged', function(bufnr, changedtick, firstLine, lastLine, lastLineUpdated)
-        local ib = self:getBuffer(bufnr)
-        if ib then
-            ib.markerLines = ib.buf:handleLinesChanged(ib.markerLines, firstLine, lastLine, lastLineUpdated)
-            -- After another provider takes over, stop maintaining this cache
-            -- once enough edits and time have passed since its last request.
-            if changedtick > ib.version + 20 then
-                if uv.hrtime() - ib.hrtime > 20 * 1e9 then
-                    self:removeBuffer(bufnr)
-                end
-            end
-        end
-    end, disposables)
-    event:on('BufDetach', function(bufnr)
-        self:removeBuffer(bufnr)
-    end, disposables)
-    event:on('BufReload', function(bufnr)
-        self:removeBuffer(bufnr)
-    end, disposables)
-    return disposables
-end
-
-function Marker:destroyEvents()
-    disposable.disposeAll(self.eventsDisposables)
-end
-
-function Marker:dispose()
-    self:destroyEvents()
-    self:initialize()
-end
-
-function Marker:initialize()
-    self.bufNum = 0
-    self.buffers = {}
-    self.eventsDisposables = {}
-end
-
-local function init()
-    Marker:initialize()
-end
-
-init()
 
 return Marker

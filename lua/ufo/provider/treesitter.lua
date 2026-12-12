@@ -7,141 +7,46 @@ local Treesitter = {
     hasProviders = {}
 }
 
--- Backward compatibility for the dummy directive (#make-range!),
--- which no longer exists in nvim-treesitter v1.0+
+-- Query packs can still use #make-range! even when nvim-treesitter no longer
+-- registers it. Read its two named captures when collecting folds below.
 if not vim.tbl_contains(vim.treesitter.query.list_directives(), 'make-range!') then
     vim.treesitter.query.add_directive('make-range!', function() end, {})
 end
 
-local MetaNode = {}
-MetaNode.__index = MetaNode
-
-function MetaNode:new(range, type)
-    local o = self == MetaNode and setmetatable({}, self) or self
-    o._range = range
-    o._type = type
-    return o
-end
-
-function MetaNode:range()
-    local range = self._range
-    return range[1], range[2], range[3], range[4]
-end
-
-function MetaNode:type()
-    return self._type
-end
-
---- Return a meta node that represents a range between two nodes, i.e., (#make-range!),
---- that is similar to the legacy TSRange.from_node() from nvim-treesitter.
-function MetaNode.from_nodes(startNode, endNode, nodeType)
-    local start_pos = {startNode:start()}
-    local end_pos = {endNode:end_()}
-    return MetaNode:new({
-        [1] = start_pos[1],
-        [2] = start_pos[2],
-        [3] = end_pos[1],
-        [4] = end_pos[2],
-    }, nodeType)
-end
-
-local function prepareQuery(bufnr, parser, root, rootLang, queryName)
-    if not root then
-        local firstTree = parser:trees()[1]
-        if firstTree then
-            root = firstTree:root()
-        else
-            return
-        end
+local function addFold(ranges, first, last, kind, range)
+    local startRow, endRow, endCol
+    if range then
+        startRow, endRow, endCol = range[1], range[3], range[4]
+    else
+        startRow = first:start()
+        endRow, endCol = last:end_()
     end
-
-    local range = {root:range()}
-
-    if not rootLang then
-        local langTree = parser:language_for_range(range)
-        if langTree then
-            rootLang = langTree:lang()
-        else
-            return
-        end
+    -- A node ending at column zero excludes that row. UFO endpoints are inclusive.
+    if endCol == 0 then
+        endRow = endRow - 1
     end
-
-    return vim.treesitter.query.get(rootLang, queryName), {
-        root = root,
-        source = bufnr,
-        start = range[1],
-        -- The end row is exclusive so we need to add 1 to it.
-        stop = range[3] + 1,
-    }
+    if endRow > startRow then
+        table.insert(ranges, foldingrange.new(startRow, endRow, nil, nil, kind))
+    end
 end
 
-local function iterFoldMatches(bufnr, parser, root, rootLang)
-    local q, p = prepareQuery(bufnr, parser, root, rootLang, 'folds')
-    if not q then
-        return function() end
-    end
-    ---@diagnostic disable-next-line: need-check-nil
-    local iter = q:iter_matches(p.root, p.source, p.start, p.stop)
-    return function()
-        local pattern, match, metadata = iter()
-        local matches = {}
-        if pattern == nil then
-            return pattern
-        end
-
-        -- Extract capture names from each match
+local function collectFolds(ranges, bufnr, root, query)
+    local firstRow, _, lastRow = root:range()
+    for pattern, match, metadata in query:iter_matches(root, bufnr, firstRow, lastRow + 1) do
+        -- A repeated capture spans the first through the last matched node.
         for id, nodes in pairs(match) do
-            local m = metadata[id]
-            local node
-            if m and m.range then
-                node = MetaNode:new(m.range, nodes[1]:type())
-            elseif #nodes == 1 then
-                node = nodes[1]
-            else
-                node = MetaNode.from_nodes(nodes[1], nodes[#nodes], nodes[1]:type())
-            end
-
-            table.insert(matches, node)
+            local capture = metadata[id]
+            addFold(ranges, nodes[1], nodes[#nodes], nodes[1]:type(), capture and capture.range)
         end
-
-        -- Older queries use #make-range! to span two named captures.
-        local preds = q.info.patterns[pattern]
-        if preds then
-            for _, pred in pairs(preds) do
-                if pred[1] == 'make-range!' and type(pred[2]) == 'string' and #pred == 4 then
-                    -- Each capture holds a list, even when it matched just one node.
-                    local starts, ends = match[pred[3]], match[pred[4]]
-                    if starts and ends then
-                        table.insert(matches, MetaNode.from_nodes(starts[1], ends[#ends]))
-                    end
+        for _, pred in pairs(query.info.patterns[pattern] or {}) do
+            if pred[1] == 'make-range!' and type(pred[2]) == 'string' and #pred == 4 then
+                local starts, ends = match[pred[3]], match[pred[4]]
+                if starts and ends then
+                    addFold(ranges, starts[1], ends[#ends])
                 end
             end
         end
-        return matches
     end
-end
-
-local function getFoldMatches(res, bufnr, parser, root, lang)
-    for matches in iterFoldMatches(bufnr, parser, root, lang) do
-        for _, node in ipairs(matches) do
-            table.insert(res, node)
-        end
-    end
-    return res
-end
-
-local function getCpatureMatchesRecursively(bufnr, parser)
-    local noQuery = true
-    local res = {}
-    parser:for_each_tree(function(tree, langTree)
-        local lang = langTree:lang()
-        local has_folds = #vim.treesitter.query.get_files(lang, 'folds') > 0
-        if has_folds then
-            noQuery = false
-            getFoldMatches(res, bufnr, parser, tree:root(), lang)
-        end
-    end)
-    return not noQuery, res
 end
 
 function Treesitter.getFolds(bufnr)
@@ -169,23 +74,22 @@ function Treesitter.getFolds(bufnr)
     parser:parse()
 
     local ranges = {}
-    local ok, matches = getCpatureMatchesRecursively(bufnr, parser)
-    if not ok then
-        self.hasProviders[ft] = false
-        error('UfoFallbackException')
-    end
-    for _, node in ipairs(matches) do
-        if node.range then
-            local start, _, stop, stop_col = node:range()
-            -- A node ending at column zero excludes that row. UFO endpoints are inclusive.
-            if stop_col == 0 then
-                stop = stop - 1
-            end
-            if stop > start then
-                local type = node.type and node:type() or nil
-                table.insert(ranges, foldingrange.new(start, stop, nil, nil, type))
+    -- Each injected language has its own root and folding query. An available
+    -- query with no matches is a successful empty result, so it clears old folds.
+    local hasQuery = false
+    parser:for_each_tree(function(tree, langTree)
+        local lang = langTree:lang()
+        if #vim.treesitter.query.get_files(lang, 'folds') > 0 then
+            hasQuery = true
+            local query = vim.treesitter.query.get(lang, 'folds')
+            if query then
+                collectFolds(ranges, bufnr, tree:root(), query)
             end
         end
+    end)
+    if not hasQuery then
+        self.hasProviders[ft] = false
+        error('UfoFallbackException')
     end
     foldingrange.sortRanges(ranges)
     return ranges

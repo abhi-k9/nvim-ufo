@@ -11,22 +11,7 @@ local NvimClient = {
     initialized = true
 }
 
-local errorCodes = {
-    -- Defined by JSON RPC
-    ParseError = -32700,
-    InvalidRequest = -32600,
-    MethodNotFound = -32601,
-    InvalidParams = -32602,
-    InternalError = -32603,
-    serverErrorStart = -32099,
-    serverErrorEnd = -32000,
-    ServerNotInitialized = -32002,
-    UnknownErrorCode = -32001,
-    -- Defined by the protocol.
-    RequestCancelled = -32800,
-    RequestFailed = -32803,
-    ContentModified = -32801,
-}
+local errorCodes = vim.lsp.protocol.ErrorCodes
 
 local function getClients(bufnr)
     return vim.lsp.get_clients({bufnr = bufnr, method = 'textDocument/foldingRange'})

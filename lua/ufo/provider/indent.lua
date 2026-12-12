@@ -1,66 +1,33 @@
 local uv = vim.uv
-
 local foldingrange = require('ufo.model.foldingrange')
-local event = require('ufo.lib.event')
-local disposable = require('ufo.lib.disposable')
-local bufmanager = require('ufo.bufmanager')
 
----@class UfoIndentProvider
----@field buffers table
----@field bufNum number
----@field disposables UfoDisposable[]
-local Indent = {}
+---@class UfoIndentBuffer : UfoLineCache
+---@field lines number[]
+---@field tabstop? number
+---@field shiftWidth? number
 
----@class UfoIndentBuffer
----@field buf UfoBuffer
----@field hrtime number
----@field version number
----@field levels number[]
----@field tabstop number
----@field shiftWidth number
-local IndentBuffer = {}
-IndentBuffer.__index = IndentBuffer
-
----
----@param buf UfoBuffer
----@return UfoIndentBuffer
-function IndentBuffer:new(buf)
-    local o = self == IndentBuffer and setmetatable({}, self) or self
-    o.buf = buf
-    o.hrtime = uv.hrtime()
-    o.version = 0
-    o.levels = {}
-    return o
-end
-
-function IndentBuffer:getMissHunks(lnum, endLnum)
-    return self.buf:buildMissingHunk(self.levels, lnum, endLnum)
-end
-
-function IndentBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
-    self.levels = self.buf:handleLinesChanged(self.levels, first, last, lastUpdated)
-end
+local Indent = require('ufo.provider.linecache').new()
 
 function Indent.getFolds(bufnr)
-    local self = Indent
-    local ib = self:getBuffer(bufnr) or self:addBuffer(bufnr)
-    if not ib then
+    ---@type UfoIndentBuffer?
+    local cache = Indent:getBuffer(bufnr) or Indent:addBuffer(bufnr)
+    if not cache then
         return
     end
-    local buf = ib.buf
+    local buf = cache.buf
     local ts, sw = vim.bo[bufnr].ts, vim.bo[bufnr].sw
     local hunks
     local cnt = buf:lineCount()
-    if ts ~= ib.tabstop or sw ~= ib.shiftWidth then
-        ib.tabstop, ib.shiftWidth = ts, sw
+    if ts ~= cache.tabstop or sw ~= cache.shiftWidth then
+        cache.tabstop, cache.shiftWidth = ts, sw
         hunks = {{1, cnt}}
     else
-        hunks = ib:getMissHunks(1, cnt)
+        hunks = buf:buildMissingHunk(cache.lines, 1, cnt)
     end
     if sw == 0 then
         sw = ts
     end
-    local levels = ib.levels
+    local levels = cache.lines
     for _, hunk in ipairs(hunks) do
         local startLnum, endLnum = hunk[1], hunk[2]
         local lines = buf:lines(startLnum, endLnum)
@@ -85,8 +52,8 @@ function Indent.getFolds(bufnr)
         end
     end
 
-    ib.version = buf:changedtick()
-    ib.hrtime = uv.hrtime()
+    cache.version = buf:changedtick()
+    cache.hrtime = uv.hrtime()
 
     local ranges = {}
     local stack = {}
@@ -122,84 +89,5 @@ function Indent.getFolds(bufnr)
     pop(0, lastLnum)
     return ranges
 end
-
----
----@param bufnr number
----@return UfoIndentBuffer
-function Indent:getBuffer(bufnr)
-    return self.buffers[bufnr]
-end
-
-function Indent:addBuffer(bufnr)
-    local buf = bufmanager:get(bufnr)
-    if not buf then
-        return
-    end
-    self.buffers[bufnr] = IndentBuffer:new(buf)
-    if self.bufNum == 0 then
-        self.eventsDisposables = self:createEvents()
-    end
-    self.bufNum = self.bufNum + 1
-    return self.buffers[bufnr]
-end
-
-function Indent:removeBuffer(bufnr)
-    if self.bufNum == 0 then
-        return
-    end
-    local ib = self:getBuffer(bufnr)
-    if ib then
-        self.buffers[bufnr] = nil
-        self.bufNum = self.bufNum - 1
-        if self.bufNum == 0 then
-            self:destroyEvents()
-        end
-    end
-end
-
-function Indent:createEvents()
-    local disposables = {}
-    event:on('BufLinesChanged', function(bufnr, changedtick, firstLine, lastLine, lastLineUpdated)
-        local ib = self:getBuffer(bufnr)
-        if ib then
-            ib.levels = ib.buf:handleLinesChanged(ib.levels, firstLine, lastLine, lastLineUpdated)
-            -- After another provider takes over, stop maintaining this cache
-            -- once enough edits and time have passed since its last request.
-            if changedtick > ib.version + 20 then
-                if uv.hrtime() - ib.hrtime > 20 * 1e9 then
-                    self:removeBuffer(bufnr)
-                end
-            end
-        end
-    end, disposables)
-    event:on('BufDetach', function(bufnr)
-        self:removeBuffer(bufnr)
-    end, disposables)
-    event:on('BufReload', function(bufnr)
-        self:removeBuffer(bufnr)
-    end, disposables)
-    return disposables
-end
-
-function Indent:destroyEvents()
-    disposable.disposeAll(self.eventsDisposables)
-end
-
-function Indent:dispose()
-    self:destroyEvents()
-    self:initialize()
-end
-
-function Indent:initialize()
-    self.bufNum = 0
-    self.buffers = {}
-    self.eventsDisposables = {}
-end
-
-local function init()
-    Indent:initialize()
-end
-
-init()
 
 return Indent

@@ -127,20 +127,11 @@ end
 function FloatWin.getConfig()
     local config = api.nvim_win_get_config(FloatWin.winid)
     config.title, config.title_pos = nil, nil
-    local row, col = config.row, config.col
-    -- row and col are a table value converted from the floating-point
-    if type(row) == 'table' then
-        ---@diagnostic disable-next-line: need-check-nil, inject-field
-        config.row, config.col = tonumber(row[vim.val_idx]), tonumber(col[vim.val_idx])
-    end
     return config
 end
 
-function FloatWin:open(wopts, enter)
-    if enter == nil then
-        enter = false
-    end
-    self.winid = api.nvim_open_win(self:getBufnr(), enter, wopts)
+function FloatWin:open(wopts)
+    self.winid = api.nvim_open_win(self:getBufnr(), false, wopts)
     return self.winid
 end
 
@@ -185,28 +176,24 @@ end
 ---
 ---@param winid number
 ---@param targetHeight number
----@param enter boolean
 ---@param isAbove boolean
 ---@param postHandle? fun()
 ---@return number
-function FloatWin:display(winid, targetHeight, enter, isAbove, postHandle)
+function FloatWin:display(winid, targetHeight, isAbove, postHandle)
     local height = math.min(self.config.maxheight, targetHeight)
     local wopts = self:build(winid, height, self.config.border, isAbove)
     if self:validate() then
         wopts.noautocmd = nil
         api.nvim_win_set_config(self.winid, wopts)
-        if enter == true then
-            api.nvim_set_current_win(self.winid)
-        end
     else
-        self:open(wopts, enter)
+        self:open(wopts)
         self.winblend = self.config.winblend
         local wo = vim.wo[self.winid]
         wo.wrap = false
         wo.spell = false
         wo.nu, wo.rnu = false, false
         wo.fen, wo.fdm, wo.fdc = false, 'manual', '0'
-        wo.cursorline = enter == true
+        wo.cursorline = false
         wo.signcolumn, wo.colorcolumn = 'no', ''
         if wo.so == 0 then
             wo.so = 1

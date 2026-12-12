@@ -2,7 +2,6 @@ local api = vim.api
 local cmd = vim.cmd
 
 local utils = require('ufo.utils')
-local buffer = require('ufo.model.buffer')
 local foldedline = require('ufo.model.foldedline')
 local render = require('ufo.render')
 
@@ -22,14 +21,13 @@ local render = require('ufo.render')
 ---@field soloWindow? number Window whose closed ranges can be recovered from buffer extmarks.
 ---@field scanned boolean
 ---@field selectedProvider string
-local FoldBuffer = setmetatable({}, buffer)
+local FoldBuffer = {}
 FoldBuffer.__index = FoldBuffer
 
 ---@param buf UfoBuffer
 ---@return UfoFoldBuffer
 function FoldBuffer:new(buf, ns)
     local o = setmetatable({}, self)
-    self.__index = self
     o.bufnr = buf.bufnr
     o.buf = buf
     o.ns = ns
@@ -200,15 +198,14 @@ end
 ---@param lnum number
 ---@return boolean
 function FoldBuffer:openFold(lnum)
-    local folded = false
     local fl = self.foldedLines[lnum]
-    if fl then
-        folded = self.foldedLines[lnum] ~= nil
-        fl:deleteExtmark()
-        self.foldedLineCount = self.foldedLineCount - 1
-        self.foldedLines[lnum] = false
+    if not fl then
+        return false
     end
-    return folded
+    fl:deleteExtmark()
+    self.foldedLineCount = self.foldedLineCount - 1
+    self.foldedLines[lnum] = false
+    return true
 end
 
 ---

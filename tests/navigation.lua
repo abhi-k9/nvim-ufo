@@ -153,8 +153,15 @@ local function run()
     checkProviders(buf)
     checkWindowsAndMotions(buf)
     checkNestedSplits(buf)
+    ufo.detach(buf)
     checkPreview()
+
+    -- Buffer IDs can have gaps. Disabling UFO must still restore the later window.
+    local window = require('ufo.decorator').winSessions[api.nvim_get_current_win()]
+    window:setCursorFoldedLineHighlight()
+    assert(vim.wo.winhl:find('CursorLine:UfoCursorFoldedLine', 1, true))
     ufo.disable()
+    assert(not vim.wo.winhl:find('CursorLine:UfoCursorFoldedLine', 1, true))
 end
 
 local ok, err = xpcall(run, debug.traceback)

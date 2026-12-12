@@ -24,7 +24,7 @@ local Window = {}
 Window.__index = Window
 
 function Window:new(winid)
-    local o = self == Window and setmetatable({}, self) or self
+    local o = setmetatable({}, self)
     o.winid = winid
     o.bufnr = 0
     o.lastCurLnum = -1
@@ -104,15 +104,6 @@ end
 
 function Window:textWidthChanged()
     return self.lastTextWidth ~= self:textWidth()
-end
-
-function Window:foldEndLnum(fs)
-    local fe = self.foldedPairs[fs]
-    if not fe then
-        fe = utils.foldClosedEnd(self.winid, fs)
-        self.foldedPairs[fs] = fe
-    end
-    return fe
 end
 
 function Window:setCursorFoldedLineHighlight()
