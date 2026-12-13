@@ -99,6 +99,9 @@ function Fold.update(bufnr)
         return promise.resolve()
     end
     if manager:isFoldMethodsDisabled(fb) then
+        fb.currentRequest = nil
+        fb.selectedProvider = nil
+        fb.version = -1
         if not pcall(fb.getRangesFromExtmarks, fb) then
             fb:resetFoldedLines(true)
         end
@@ -314,6 +317,24 @@ function Fold:initialize(ns)
             end
         end
     end, self.disposables)
+    local function typeChanged(bufnr, new, old)
+        local fb = manager:get(bufnr)
+        if not fb or new == old or not fb.providers then
+            return
+        end
+        fb.currentRequest = nil
+        fb.providers = nil
+        fb.version = -1
+        -- Let filetype plugins and the buffer option cache finish updating.
+        -- Clearing providers also coalesces FileType and OptionSet notifications.
+        vim.schedule(function()
+            if manager:get(bufnr) == fb and not fb.providers then
+                Fold.update(bufnr)
+            end
+        end)
+    end
+    event:on('FileTypeChanged', typeChanged, self.disposables)
+    event:on('BufTypeChanged', typeChanged, self.disposables)
     event:on('LspChanged', function(bufnr)
         if bufnr then
             refreshLsp(bufnr, manager:get(bufnr))

@@ -70,6 +70,16 @@ local function createEvents()
             event:emit(ev.event)
         end
     })
+    -- FileType also fires during startup, when OptionSet is suppressed.
+    api.nvim_create_autocmd('FileType', {
+        group = gid,
+        callback = function(ev)
+            local buf = bufmanager:get(ev.buf)
+            if buf then
+                event:emit('FileTypeChanged', ev.buf, vim.bo[ev.buf].filetype, buf.ft)
+            end
+        end
+    })
     api.nvim_create_autocmd('OptionSet', {
         group = gid,
         pattern = {'buftype', 'filetype', 'syntax', 'diff'},

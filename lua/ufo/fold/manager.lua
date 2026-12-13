@@ -53,18 +53,6 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
         end
     end, self.disposables)
 
-    local function optChanged(bufnr, new, old)
-        if old ~= new then
-            local fb = self:get(bufnr)
-            if fb then
-                fb.providers = nil
-                fb.version = -1
-            end
-        end
-    end
-
-    event:on('BufTypeChanged', optChanged, self.disposables)
-    event:on('FileTypeChanged', optChanged, self.disposables)
     event:on('BufLinesChanged', function(bufnr, _, firstLine, lastLine, lastLineUpdated)
         local fb = self:get(bufnr)
         if fb then
@@ -115,11 +103,16 @@ function FoldBufferManager:parseBufferProviders(fb, selector)
     else
         res = {''}
     end
+    if fb.status == 'pending' and not vim.deep_equal(fb.providers, res) then
+        fb.version = -1
+    end
     fb.providers = res
 end
 
 function FoldBufferManager:isFoldMethodsDisabled(fb)
-    if not fb.providers then
+    -- A selector can depend on a parser installed since the last update, or
+    -- on buffer flags that change without a filetype change.
+    if not fb.providers or type(self.providerSelector) == 'function' then
         self:parseBufferProviders(fb, self.providerSelector)
     end
     return not fb.providers or not fb.providers[1] or fb.providers[1] == ''
