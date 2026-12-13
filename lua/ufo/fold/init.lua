@@ -250,20 +250,25 @@ local function handleDiffMode(winid, new, old)
     end
 end
 
+-- Invalidate now, then wait for option caches and the LSP registry to settle.
+-- A detach/attach pair can reuse the same ID in one turn. A later update or
+-- explicit apply also supersedes this refresh before it even starts.
+local function scheduleRefresh(bufnr, fb)
+    fb:cancelRequest()
+    fb.version = -1
+    local refresh = {}
+    fb.currentRequest = refresh
+    vim.schedule(function()
+        if manager:get(bufnr) == fb and fb.currentRequest == refresh then
+            fb.currentRequest = nil
+            Fold.update(bufnr)
+        end
+    end)
+end
+
 local function refreshLsp(bufnr, fb)
     if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
-        -- Invalidate now, then query the registry after LspDetach completes.
-        -- A detach/attach pair can reuse the same ID in one event-loop turn.
-        fb:cancelRequest()
-        local refresh = {}
-        fb.currentRequest = refresh
-        vim.schedule(function()
-            if manager:get(bufnr) == fb and fb.currentRequest == refresh then
-                fb.currentRequest = nil
-                fb.version = -1
-                Fold.update(bufnr)
-            end
-        end)
+        scheduleRefresh(bufnr, fb)
     end
 end
 
@@ -332,16 +337,9 @@ function Fold:initialize(ns)
         if not fb or new == old or not fb.providers then
             return
         end
-        fb:cancelRequest()
+        -- FileType and OptionSet may both report the same change.
         fb.providers = nil
-        fb.version = -1
-        -- Let filetype plugins and the buffer option cache finish updating.
-        -- Clearing providers also coalesces FileType and OptionSet notifications.
-        vim.schedule(function()
-            if manager:get(bufnr) == fb and not fb.providers then
-                Fold.update(bufnr)
-            end
-        end)
+        scheduleRefresh(bufnr, fb)
     end
     event:on('FileTypeChanged', typeChanged, self.disposables)
     event:on('BufTypeChanged', typeChanged, self.disposables)

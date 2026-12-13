@@ -13,7 +13,9 @@ local function run()
     vim.bo.filetype = 'python'
     vim.wo.foldlevel = 99
     api.nvim_buf_set_lines(buf, 0, -1, true, {'do', '    print(1)', 'end'})
+    local calls = 0
     ufo.setup({provider_selector = function(id, ft)
+        calls = calls + 1
         if vim.b[id].big_file then return '' end
         if ft == 'python' then return 'indent' end
         if vim.treesitter.get_parser(id) and vim.treesitter.query.get('lua', 'folds') then
@@ -37,6 +39,14 @@ local function run()
     vim.b.big_file = nil
     fold.update(buf)
     assert(fold.get(buf).providers[1] == 'treesitter')
+    -- An explicit application in the same turn wins over the queued refresh.
+    vim.bo.filetype = 'python'
+    local before = calls
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 2}})
+    local drained
+    vim.schedule(function() drained = true end)
+    assert(vim.wait(1000, function() return drained end))
+    assert(calls == before, 'stale FileType refresh after explicit apply')
     ufo.disable()
 
     -- The bundled vimdoc parser ships without a folds.scm file. A query
