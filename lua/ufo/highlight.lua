@@ -21,35 +21,40 @@ local function resetHighlightGroup()
     -- fold headers from reusing highlights from the previous theme.
     hlGroups = setmetatable({}, {
         __index = function(tbl, k)
-            local ok, hl
+            -- Resolve links without creating groups for missing names. The
+            -- renderer uses fg/bg in both terminal modes.
+            local opts = {link = false, create = false}
             if type(k) == 'number' then
-                ok, hl = pcall(api.nvim_get_hl_by_id, k, termguicolors)
+                opts.id = k
             else
-                ok, hl = pcall(api.nvim_get_hl_by_name, k, termguicolors)
+                opts.name = k
             end
-            if not ok or hl[vim.type_idx] == vim.types.dictionary then
+            local ok, hl = pcall(api.nvim_get_hl, 0, opts)
+            if not ok then
                 hl = {}
+            elseif not termguicolors then
+                hl.fg, hl.bg = hl.ctermfg, hl.ctermbg
             end
             rawset(tbl, k, hl)
             return hl
         end
     })
-    local ok, hl = pcall(api.nvim_get_hl_by_name, 'Folded', termguicolors)
-    if ok and hl.background then
+    local hl = hlGroups.Folded
+    if hl.bg then
         if termguicolors then
-            cmd(('hi default UfoFoldedBg guibg=#%x'):format(hl.background))
+            cmd(('hi default UfoFoldedBg guibg=#%06x'):format(hl.bg))
         else
-            cmd(('hi default UfoFoldedBg ctermbg=%d'):format(hl.background))
+            cmd(('hi default UfoFoldedBg ctermbg=%d'):format(hl.bg))
         end
     else
         cmd('hi default link UfoFoldedBg Visual')
     end
-    ok, hl = pcall(api.nvim_get_hl_by_name, 'Normal', termguicolors)
-    if ok and hl.foreground then
+    hl = hlGroups.Normal
+    if hl.fg then
         if termguicolors then
-            cmd(('hi default UfoFoldedFg guifg=#%x'):format(hl.foreground))
+            cmd(('hi default UfoFoldedFg guifg=#%06x'):format(hl.fg))
         else
-            cmd(('hi default UfoFoldedFg ctermfg=%d'):format(hl.foreground))
+            cmd(('hi default UfoFoldedFg ctermfg=%d'):format(hl.fg))
         end
     else
         cmd('hi default UfoFoldedFg ctermfg=None guifg=None')
@@ -68,7 +73,7 @@ end
 local function resetSignGroup()
     signNames = setmetatable({}, {
         __index = function(tbl, k)
-            assert(fn.sign_define(k, {linehl = k}) == 0,
+            assert(fn.sign_define(k, {text = '', linehl = k}) == 0,
                 'Define sign name ' .. k .. 'failed')
             rawset(tbl, k, k)
             return k
