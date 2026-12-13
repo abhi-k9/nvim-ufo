@@ -17,27 +17,35 @@ local Fold = {}
 
 local updateFoldDebounced, debounced
 
----@param bufnr number
-local function tryUpdateFold(bufnr)
-    local fb = manager:get(bufnr)
-    -- Allow other plugins to set window-local fold methods. A timer that
-    -- already queued its callback can still run after being closed.
-    fb:cancelInitialUpdate()
-    local timer
-    timer = vim.defer_fn(function()
-        if fb.initialUpdate ~= timer or manager:get(bufnr) ~= fb then
+-- Initial folds belong to visible windows. A filetype plugin may select
+-- marker or diff folding during the same BufWinEnter, before we get here.
+local function hasFoldWindow(bufnr)
+    local winid, windows = utils.getWinByBuf(bufnr)
+    for _, id in ipairs(windows or {winid}) do
+        if utils.isWinValid(id) and not utils.isDiffOrMarkerFold(id) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Wait for synchronous window setup and the LSP registry to settle. One
+-- token covers both queued and in-flight work, so explicit ranges and a
+-- detach/attach pair can supersede a refresh before it even starts.
+local function scheduleRefresh(bufnr, fb, requireWindow)
+    fb:cancelRequest()
+    fb.version = -1
+    local refresh = {}
+    fb.currentRequest = refresh
+    vim.schedule(function()
+        if manager:get(bufnr) ~= fb or fb.currentRequest ~= refresh then
             return
         end
-        fb.initialUpdate = nil
-        local winid, windows = utils.getWinByBuf(bufnr)
-        for _, id in ipairs(windows or {winid}) do
-            if utils.isWinValid(id) and not utils.isDiffOrMarkerFold(id) then
-                Fold.update(bufnr)
-                return
-            end
+        fb.currentRequest = nil
+        if not requireWindow or hasFoldWindow(bufnr) then
+            Fold.update(bufnr)
         end
-    end, 50)
-    fb.initialUpdate = timer
+    end)
 end
 
 -- Neovim remembers window-local options per buffer. Restore the local
@@ -100,7 +108,6 @@ function Fold.update(bufnr)
     if not fb or fb.status == 'stop' then
         return promise.resolve()
     end
-    fb:cancelInitialUpdate()
     if manager:isFoldMethodsDisabled(fb) then
         fb:cancelRequest()
         fb.selectedProvider = nil
@@ -178,7 +185,7 @@ function Fold.attach(bufnr)
     end
     log.debug('attach bufnr:', bufnr)
     setFoldText(bufnr)
-    tryUpdateFold(bufnr)
+    scheduleRefresh(bufnr, manager:get(bufnr), true)
 end
 
 function Fold.setStatus(bufnr, status)
@@ -188,7 +195,6 @@ function Fold.setStatus(bufnr, status)
         old = fb.status
         fb.status = status
         if status == 'stop' then
-            fb:cancelInitialUpdate()
             fb:cancelRequest()
         end
     end
@@ -245,25 +251,9 @@ local function handleDiffMode(winid, new, old)
                     vim.wo[winid].foldenable = true
                 end
             end)
-            tryUpdateFold(bufnr)
+            scheduleRefresh(bufnr, fb, true)
         end
     end
-end
-
--- Invalidate now, then wait for option caches and the LSP registry to settle.
--- A detach/attach pair can reuse the same ID in one turn. A later update or
--- explicit apply also supersedes this refresh before it even starts.
-local function scheduleRefresh(bufnr, fb)
-    fb:cancelRequest()
-    fb.version = -1
-    local refresh = {}
-    fb.currentRequest = refresh
-    vim.schedule(function()
-        if manager:get(bufnr) == fb and fb.currentRequest == refresh then
-            fb.currentRequest = nil
-            Fold.update(bufnr)
-        end
-    end)
 end
 
 local function refreshLsp(bufnr, fb)
@@ -320,7 +310,12 @@ function Fold:initialize(ns)
         if fb.scanned and fb.status == 'start' and manager:applyFoldRanges(bufnr) ~= -1 then
             return
         end
-        updateFoldDebounced(bufnr, true, true)
+        -- A new buffer may have been hidden before its first scheduled turn.
+        if not fb.scanned and not fb.providers and not fb.currentRequest and fb.status == 'start' then
+            scheduleRefresh(bufnr, fb, true)
+        else
+            updateFoldDebounced(bufnr, true, true)
+        end
     end, self.disposables)
     event:on('FoldWindowEnabled', function(bufnr)
         local fb = manager:get(bufnr)
