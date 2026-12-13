@@ -1,12 +1,19 @@
 ---@class UfoConfig
 ---@field provider_selector? UfoProviderSelector|(UfoProviderEnum|function)[]
 ---@field open_fold_hl_timeout? number
+---@field close_fold_kinds? UfoFoldingRangeKind[] Legacy input, normalized into close_fold_kinds_for_ft.default.
 ---@field close_fold_kinds_for_ft? table<string, UfoFoldingRangeKind[]>
 ---@field close_fold_current_line_for_ft? table<string, boolean>
 ---@field fold_virt_text_handler? UfoFoldVirtTextHandler A global virtual text handler, reference to `ufo.setFoldVirtTextHandler`
 ---@field enable_get_fold_virt_text? boolean
 ---@field override_foldtext? boolean
 ---@field preview? table
+
+-- Callers may omit any option. Internal consumers always receive these
+-- tables after merging defaults and validating the result.
+---@class UfoResolvedConfig: UfoConfig
+---@field close_fold_kinds_for_ft table<string, UfoFoldingRangeKind[]>
+---@field preview table
 local def = {
     open_fold_hl_timeout = 400,
     provider_selector = nil,
@@ -52,8 +59,11 @@ local def = {
 
 -- Each setup starts from the defaults. Keep the caller's nested tables
 -- independent so normalizing disabled mappings cannot mutate their config.
+---@param opts UfoConfig
+---@return UfoResolvedConfig
 local function build(opts)
     vim.validate('opts', opts, 'table')
+    ---@type UfoResolvedConfig
     local options = vim.tbl_deep_extend('force', vim.deepcopy(def), vim.deepcopy(opts))
     vim.validate("open_fold_hl_timeout", options.open_fold_hl_timeout, 'number')
     if type(options.provider_selector) ~= 'table' then
