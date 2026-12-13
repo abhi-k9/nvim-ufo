@@ -42,6 +42,13 @@ local function run()
         local client = attached[filter.bufnr]
         return client and {client} or {}
     end
+    vim.cmd('1foldclose')
+    api.nvim_exec_autocmds('LspAttach', {buffer = first, data = {client_id = 9}})
+    local drained
+    vim.schedule(function() drained = true end)
+    assert(vim.wait(1000, function() return drained end))
+    assert(not fold.get(first).currentRequest and vim.fn.foldclosed(1) == 1,
+        'hover-only client refreshed closed folds')
     vim.cmd('new')
     local second = api.nvim_get_current_buf()
     vim.bo.filetype = 'lua'

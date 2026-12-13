@@ -28,7 +28,20 @@ local function createEvents()
     api.nvim_create_autocmd({'LspAttach', 'LspDetach'}, {
         group = gid,
         callback = function(ev)
-            event:emit('LspChanged', ev.buf)
+            local id = ev.data and ev.data.client_id
+            if id then
+                -- Both events fire while the client is attached. A hover-only
+                -- client must not rebuild folds the user has just closed.
+                local clients = vim.lsp.get_clients({bufnr = ev.buf, method = 'textDocument/foldingRange'})
+                for _, client in ipairs(clients) do
+                    if client.id == id then
+                        event:emit('LspChanged', ev.buf)
+                        return
+                    end
+                end
+            else
+                event:emit('LspChanged', ev.buf)
+            end
         end
     })
     api.nvim_create_autocmd('OptionSet', {
