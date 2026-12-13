@@ -61,6 +61,10 @@ To choose a chain by filetype, pass a selector in your setup call. >lua
         end,
     })
 <
+UFO schedules the first provider request after synchronous window setup.
+Native marker and diff windows keep their fold method. If the buffer is
+hidden before its first request, UFO retries when it becomes visible.
+
 UFO calls the selector on each provider update. Keep the selector cheap.
 A filetype change requests a refresh. A newly available parser or query can
 be selected on the next update without detaching the buffer.
