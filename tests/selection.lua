@@ -38,6 +38,18 @@ local function run()
     fold.update(buf)
     assert(fold.get(buf).providers[1] == 'treesitter')
     ufo.disable()
+
+    -- The bundled vimdoc parser ships without a folds.scm file. A query
+    -- registered later in memory must be visible without reattaching.
+    vim.bo.filetype = 'vimdoc'
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'example', 'second line', 'third line'})
+    ufo.setup({provider_selector = {'treesitter', 'indent'}})
+    selected('indent')
+    vim.treesitter.query.set('vimdoc', 'folds', '(help_file) @fold')
+    fold.update(buf)
+    selected('treesitter')
+    assert(vim.fn.foldlevel(3) == 1)
+    ufo.disable()
 end
 
 local ok, err = xpcall(run, debug.traceback)

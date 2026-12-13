@@ -71,13 +71,11 @@ function Treesitter.getFolds(bufnr)
     -- query with no matches is a successful empty result, so it clears old folds.
     local hasQuery = false
     parser:for_each_tree(function(tree, langTree)
-        local lang = langTree:lang()
-        if #vim.treesitter.query.get_files(lang, 'folds') > 0 then
+        -- query.set() can supply folds without a folds.scm file.
+        local query = vim.treesitter.query.get(langTree:lang(), 'folds')
+        if query then
             hasQuery = true
-            local query = vim.treesitter.query.get(lang, 'folds')
-            if query then
-                collectFolds(ranges, bufnr, tree:root(), query)
-            end
+            collectFolds(ranges, bufnr, tree:root(), query)
         end
     end)
     if not hasQuery then
