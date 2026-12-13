@@ -12,6 +12,7 @@ local render = require('ufo.render')
 ---@field status string|'start'|'pending'|'stop'
 ---@field version number Buffer changedtick for foldRanges.
 ---@field currentRequest? table
+---@field initialUpdate? uv.uv_timer_t
 ---@field foldRanges UfoFoldingRange[]
 ---@field foldedLines table<number, UfoFoldedLine|boolean> A list of UfoFoldedLine or boolean
 ---@field foldedLineCount number
@@ -67,6 +68,13 @@ function FoldBuffer:lines(lnum, endLnum)
     return self.buf:lines(lnum, endLnum)
 end
 
+function FoldBuffer:cancelInitialUpdate()
+    if self.initialUpdate then
+        self.initialUpdate:close()
+        self.initialUpdate = nil
+    end
+end
+
 -- Invalidate first. A client may reply synchronously from cancel_request.
 -- Custom promises have no cancellation protocol, so their continuations
 -- check the same token before starting another provider or applying ranges.
@@ -86,6 +94,7 @@ function FoldBuffer:reset(clear)
     self.providers = nil
     self.selectedProvider = nil
     self.version = 0
+    self:cancelInitialUpdate()
     self:cancelRequest()
     self.foldRanges = {}
     self:resetFoldedLines(clear)

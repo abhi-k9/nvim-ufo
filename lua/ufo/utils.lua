@@ -3,7 +3,6 @@ local M = {}
 local api = vim.api
 local fn = vim.fn
 local cmd = vim.cmd
-local uv = vim.uv
 
 ---
 ---@return string
@@ -103,18 +102,6 @@ function M.expandTab(str, ts, start)
         i = i + 1
     end
     return new
-end
-
----@param ms number
----@return Promise
-function M.wait(ms)
-    return require('promise')(function(resolve)
-        local timer = uv.new_timer()
-        timer:start(ms, 0, function()
-            timer:close()
-            resolve()
-        end)
-    end)
 end
 
 function M.zz()

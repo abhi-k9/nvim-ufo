@@ -3,7 +3,6 @@ local cmd = vim.cmd
 
 local config = require('ufo.config')
 local promise = require('promise')
-local async = require('async')
 local utils = require('ufo.utils')
 local provider = require('ufo.provider')
 local log = require('ufo.lib.log')
@@ -16,26 +15,29 @@ local disposable = require('ufo.lib.disposable')
 ---@field disposables UfoDisposable[]
 local Fold = {}
 
-local updateFoldDebounced
+local updateFoldDebounced, debounced
 
 ---@param bufnr number
----@return Promise
 local function tryUpdateFold(bufnr)
     local fb = manager:get(bufnr)
-    return async(function()
-        -- Give other plugins time to set window-local fold methods.
-        await(utils.wait(50))
-        if manager:get(bufnr) ~= fb then
+    -- Allow other plugins to set window-local fold methods. A timer that
+    -- already queued its callback can still run after being closed.
+    fb:cancelInitialUpdate()
+    local timer
+    timer = vim.defer_fn(function()
+        if fb.initialUpdate ~= timer or manager:get(bufnr) ~= fb then
             return
         end
+        fb.initialUpdate = nil
         local winid, windows = utils.getWinByBuf(bufnr)
         for _, id in ipairs(windows or {winid}) do
             if utils.isWinValid(id) and not utils.isDiffOrMarkerFold(id) then
-                await(Fold.update(bufnr))
+                Fold.update(bufnr)
                 return
             end
         end
-    end)
+    end, 50)
+    fb.initialUpdate = timer
 end
 
 -- Neovim remembers window-local options per buffer. Restore the local
@@ -98,6 +100,7 @@ function Fold.update(bufnr)
     if not fb or fb.status == 'stop' then
         return promise.resolve()
     end
+    fb:cancelInitialUpdate()
     if manager:isFoldMethodsDisabled(fb) then
         fb:cancelRequest()
         fb.selectedProvider = nil
@@ -185,6 +188,7 @@ function Fold.setStatus(bufnr, status)
         old = fb.status
         fb.status = status
         if status == 'stop' then
+            fb:cancelInitialUpdate()
             fb:cancelRequest()
         end
     end
@@ -193,7 +197,7 @@ end
 
 updateFoldDebounced = (function()
     local lastBufnr
-    local debounced = require('ufo.lib.debounce')(function(bufnr, fb)
+    debounced = require('ufo.lib.debounce')(function(bufnr, fb)
         -- A queued edit belongs to the attachment that scheduled it.
         if manager:get(bufnr) == fb then
             Fold.update(bufnr)
@@ -232,8 +236,9 @@ local function handleDiffMode(winid, new, old)
 
             -- Leaving diff mode can disable folding when the old method was manual.
             -- Let Neovim finish restoring the window options before re-enabling it.
-            promise.resolve():thenCall(function()
-                if utils.isWinValid(winid) and vim.wo[winid].foldmethod == 'manual' then
+            vim.schedule(function()
+                if manager:get(bufnr) == fb and utils.isWinValid(winid)
+                    and api.nvim_win_get_buf(winid) == bufnr and vim.wo[winid].foldmethod == 'manual' then
                     utils.winCall(winid, function()
                         cmd('silent! %foldopen!')
                     end)
@@ -366,6 +371,7 @@ function Fold:initialize(ns)
 end
 
 function Fold:dispose()
+    debounced:cancel()
     disposable.disposeAll(self.disposables)
     self.disposables = {}
 end

@@ -135,6 +135,7 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
         -- An explicit apply supersedes any pending provider response, even
         -- for the same changedtick or a buffer with no eligible window.
         if manual then
+            fb:cancelInitialUpdate()
             fb:cancelRequest()
         end
         fb.foldRanges = ranges
