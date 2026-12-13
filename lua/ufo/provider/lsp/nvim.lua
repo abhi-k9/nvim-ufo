@@ -1,7 +1,6 @@
 local util = require('vim.lsp.util')
 local promise = require('promise')
 local utils = require('ufo.utils')
-local async = require('async')
 local log = require('ufo.lib.log')
 local foldingrange = require('ufo.model.foldingrange')
 
@@ -14,17 +13,19 @@ local function getClients(bufnr)
     return vim.lsp.get_clients({bufnr = bufnr, method = 'textDocument/foldingRange'})
 end
 
-function NvimClient.request(client, method, params, bufnr)
+function NvimClient.request(client, method, params, bufnr, owner)
     return promise(function(resolve, reject)
+        local finished = false
         local handler = function(err, res)
+            if finished then return end
+            finished = true
+            if owner then owner.cancel = nil end
             if err then
-                log.error('Received error in callback', err)
-                log.error('Client:', client)
-                log.error('All clients:', getClients(bufnr))
                 local code = err.code
                 if code == errorCodes.RequestCancelled or code == errorCodes.ContentModified or code == errorCodes.RequestFailed then
                     reject('UfoFallbackException')
                 else
+                    log.error('Folding request failed', err)
                     reject(err)
                 end
             else
@@ -32,17 +33,28 @@ function NvimClient.request(client, method, params, bufnr)
             end
         end
 
-        local sent = client:request(method, params, handler, bufnr)
+        local sent, id = client:request(method, params, handler, bufnr)
         if not sent then
             reject('UfoFallbackException')
+        elseif owner and not finished then
+            -- A stopped server may never acknowledge cancellation. Settle
+            -- locally and ignore a late response, even if transport cleanup fails.
+            owner.cancel = function()
+                finished = true
+                resolve(nil)
+                if id then pcall(client.cancel_request, client, id) end
+            end
+            if owner.cancelled then owner.cancel() end
         end
     end)
 end
 
-function NvimClient.requestFoldingRange(bufnr, kind)
-    return async(function()
+function NvimClient.requestFoldingRange(bufnr, kind, owner)
+    -- The executor runs immediately and adopts the filtered request promise.
+    -- Client lookup errors therefore reject the same public promise as before.
+    return promise(function(resolve)
         if not utils.isBufLoaded(bufnr) then
-            return
+            return resolve(nil)
         end
         -- Use the first attached client that supports folding for this buffer.
         local client = getClients(bufnr)[1]
@@ -50,7 +62,7 @@ function NvimClient.requestFoldingRange(bufnr, kind)
             error('UfoFallbackException')
         end
         local params = {textDocument = util.make_text_document_params(bufnr)}
-        return NvimClient.request(client, 'textDocument/foldingRange', params, bufnr)
+        resolve(NvimClient.request(client, 'textDocument/foldingRange', params, bufnr, owner)
             :thenCall(function(ranges)
                 if not ranges then
                     return {}
@@ -60,7 +72,7 @@ function NvimClient.requestFoldingRange(bufnr, kind)
                 end, ranges)
                 foldingrange.sortRanges(ranges)
                 return ranges
-            end)
+            end))
     end)
 end
 

@@ -2,8 +2,6 @@ local api = vim.api
 local cmd = vim.cmd
 local fn = vim.fn
 
-local promise = require('promise')
-local async = require('async')
 local render = require('ufo.render')
 local utils = require('ufo.utils')
 local floatwin = require('ufo.preview.floatwin')
@@ -27,6 +25,7 @@ local highlight = require('ufo.highlight')
 ---@field topline number
 ---@field foldedLnum number
 ---@field foldedEndLnum number
+---@field renderTimer? uv.uv_timer_t
 ---@field isAbove boolean
 ---@field cursorSignName string
 ---@field cursorSignId number
@@ -166,13 +165,13 @@ local function onBufRemap(bufnr, str)
     elseif str == 'scrollY' then
         self:scroll('Y', isNormalBuf)
     elseif str == 'wheelUp' or str == 'wheelDown' then
-        promise.resolve():thenCall(function()
+        vim.schedule(function()
             if self.detachDisposables == session and self.validate() then
                 self:viewChanged()
             end
         end)
     elseif str == 'onKey' then
-        promise.resolve():thenCall(function()
+        vim.schedule(function()
             if self.detachDisposables == session then
                 self:afterKey()
             end
@@ -208,6 +207,11 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
             end
         end
     end, disposables)
+    -- Buffer callbacks run under textlock. Close on the next turn and let
+    -- pending batches reject the changed source tick in the meantime.
+    event:on('BufLinesChanged', function(buf)
+        if buf == bufnr then closeLater() end
+    end, disposables)
     event:on('OnBufRemap', onBufRemap, disposables)
     event:emit('SetOpenFoldHl', false)
     table.insert(disposables, disposable:create(function()
@@ -240,7 +244,7 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
         self.lnum = nil
         self.col = nil
         self.topline = nil
-        self.renderToken = nil
+        self:cancelRender()
         self.sourceFoldLnum = nil
         self.foldedLnum = nil
         self.foldedEndLnum = nil
@@ -365,6 +369,13 @@ function Preview:navigateFold(parent)
     end
 end
 
+function Preview:cancelRender()
+    if self.renderTimer then
+        self.renderTimer:close()
+        self.renderTimer = nil
+    end
+end
+
 function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local bufnr, winid = self.bufnr, self.winid
     local endLnum = rangeEnd
@@ -375,8 +386,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     -- rangeEnd when matching this fold against its provider parent or children.
     self.foldedLnum, self.foldedEndLnum, self.rangeEnd = lnum, endLnum, rangeEnd
     self.sourceTick = fb:changedtick()
-    local token = {}
-    self.renderToken = token
+    self:cancelRender()
     local path = ancestors(fb.foldRanges, {startLine = lnum - 1, endLine = rangeEnd - 1})
     local labels = {}
     for _, r in ipairs(path) do
@@ -423,28 +433,30 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local lower = math.max(lnum, oLnum - span / 2)
     local upper = math.min(endLnum, oLnum + span / 2)
     doHighlight(lower, upper)
-    if lower > lnum or upper < endLnum then
-        -- Fill distant lines in batches. Navigation can reuse the same float
-        -- between batches, so each batch checks it still owns the displayed range.
-        async(function()
-            local function renderSpan(s, e)
-                while s <= e and self.renderToken == token and self.validate() do
-                    local last = math.min(s + span - 1, e)
-                    doHighlight(s, last)
-                    s = last + 1
-                    if s <= e then
-                        await(utils.wait(30))
-                    end
+    -- Highlight the remaining prefix, then the suffix. An edit or another
+    -- peek may supersede this snapshot while the timer callback is queued.
+    local function renderSpan(first, finish)
+        if first > finish then return end
+        local last = math.min(first + span - 1, finish)
+        doHighlight(first, last)
+        if last < finish then
+            local timer
+            timer = vim.defer_fn(function()
+                if self.renderTimer ~= timer then return end
+                self.renderTimer = nil
+                if self.validate() and utils.isWinValid(winid) and self.sourceTick == fb:changedtick() then
+                    renderSpan(last + 1, finish)
                 end
-            end
-
-            if lower > lnum then
-                renderSpan(lnum, lower - 1)
-            end
-            if upper < endLnum then
-                renderSpan(upper + 1, endLnum)
-            end
-        end)
+            end, 30)
+            self.renderTimer = timer
+        elseif finish == lower - 1 then
+            renderSpan(upper + 1, endLnum)
+        end
+    end
+    if lower > lnum then
+        renderSpan(lnum, lower - 1)
+    else
+        renderSpan(upper + 1, endLnum)
     end
     vim.wo[floatwin.winid].listchars = vim.wo[winid].listchars
     return floatwin.winid

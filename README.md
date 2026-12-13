@@ -115,14 +115,16 @@ Tree-sitter, then indentation.
 require('ufo').setup({provider_selector = {'lsp', 'treesitter', 'indent'}})
 ```
 
-A selector function can return the same list per buffer. Lists accept provider names and
+UFO calls a selector function on each provider update. Keep it cheap. For example,
+you can choose a parser installed since the last update without detaching the buffer.
+Lists accept provider names and
 custom functions that return ranges or a promise. A provider can request the next provider
 by raising or rejecting with `UfoFallbackException`. A successful empty list ends the search.
 Other errors propagate. Use `:UfoInspect` to see the configured order and selected provider.
 
 If no LSP adapter is ready, UFO immediately tries the next provider.
-Neovim client attachment and detachment refresh folding for the affected
-buffer. Starting or stopping the Coc folding extension refreshes all buffers
+Attaching or detaching a Neovim client with folding support refreshes
+the affected buffer. A hover-only client leaves your closed folds alone. Starting or stopping the Coc folding extension refreshes all buffers
 that use the LSP provider. A late response cannot overwrite a newer provider
 request or a later call to `ufo.applyFolds(bufnr, ranges)`.
 

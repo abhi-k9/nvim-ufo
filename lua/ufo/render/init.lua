@@ -5,7 +5,6 @@ local highlight = require('ufo.highlight')
 local extmark = require('ufo.render.extmark')
 local treesitter = require('ufo.render.treesitter')
 local match = require('ufo.render.match')
-local utils = require('ufo.utils')
 
 local M = {}
 
@@ -263,7 +262,6 @@ end
 ---@param finish number
 ---@param delay? number
 ---@param shared? boolean
----@return Promise
 function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, shared)
     vim.validate('handle', handle, 'number')
     vim.validate('hlGroup', hlGroup, 'string')
@@ -273,7 +271,7 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
     vim.validate('delay', delay, 'number', true)
     vim.validate('shared', shared, 'boolean', true)
     local ids = {}
-    local onFulfilled
+    local clearHighlight
     if shared then
         local prior = 10
         local l = {}
@@ -287,7 +285,7 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
         if #l > 0 then
             table.insert(ids, fn.matchaddpos(hlGroup, l, prior))
         end
-        onFulfilled = function()
+        clearHighlight = function()
             for _, id in ipairs(ids) do
                 pcall(fn.matchdelete, id, handle)
             end
@@ -300,13 +298,13 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
             o.end_col = 0
             table.insert(ids, api.nvim_buf_set_extmark(handle, ns, row, col, o))
         end
-        onFulfilled = function()
+        clearHighlight = function()
             for _, id in ipairs(ids) do
                 pcall(api.nvim_buf_del_extmark, handle, ns, id)
             end
         end
     end
-    return utils.wait(delay or 300):thenCall(onFulfilled)
+    vim.defer_fn(clearHighlight, delay or 300)
 end
 
 return M

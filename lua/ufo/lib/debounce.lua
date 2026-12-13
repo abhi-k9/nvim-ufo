@@ -1,7 +1,7 @@
 local uv = vim.uv
 
 ---@class UfoDebounce
----@field timer userdata
+---@field timer? uv.uv_timer_t
 ---@field fn function
 ---@field args table
 ---@field wait number
@@ -30,8 +30,7 @@ function Debounce:call(...)
     local timer = self.timer
     self.args = {...}
     if not timer then
-        ---@type userdata
-        timer = uv.new_timer()
+        timer = assert(uv.new_timer())
         self.timer = timer
         local wait = self.wait
         timer:start(wait, wait, function()
@@ -44,6 +43,7 @@ end
 
 function Debounce:cancel()
     local timer = self.timer
+    self.args = nil
     if timer then
         if timer:has_ref() then
             timer:stop()
@@ -57,8 +57,9 @@ end
 
 function Debounce:flush()
     if self.timer then
+        local args = self.args
         self:cancel()
-        self.fn(unpack(self.args))
+        self.fn(unpack(args))
     end
 end
 

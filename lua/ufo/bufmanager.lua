@@ -3,7 +3,6 @@ local api = vim.api
 local buffer = require('ufo.model.buffer')
 local event = require('ufo.lib.event')
 local disposable = require('ufo.lib.disposable')
-local promise = require('promise')
 local utils = require('ufo.utils')
 
 ---@class UfoBufferManager
@@ -79,9 +78,11 @@ function BufferManager:initialize()
             if utils.isBufLoaded(bufnr) then
                 attach(self, bufnr)
             else
-                -- the first buffer is unloaded while firing `BufWinEnter`
-                promise.resolve():thenCall(function()
-                    if utils.isBufLoaded(bufnr) then
+                -- Startup can enter an unloaded buffer. Only the original
+                -- manager session may finish attaching it on the next turn.
+                local buffers = self.buffers
+                vim.schedule(function()
+                    if self.buffers == buffers and utils.isBufLoaded(bufnr) then
                         attach(self, bufnr)
                     end
                 end)

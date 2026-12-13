@@ -28,7 +28,20 @@ local function createEvents()
     api.nvim_create_autocmd({'LspAttach', 'LspDetach'}, {
         group = gid,
         callback = function(ev)
-            event:emit('LspChanged', ev.buf)
+            local id = ev.data and ev.data.client_id
+            if id then
+                -- Both events fire while the client is attached. A hover-only
+                -- client must not rebuild folds the user has just closed.
+                local clients = vim.lsp.get_clients({bufnr = ev.buf, method = 'textDocument/foldingRange'})
+                for _, client in ipairs(clients) do
+                    if client.id == id then
+                        event:emit('LspChanged', ev.buf)
+                        return
+                    end
+                end
+            else
+                event:emit('LspChanged', ev.buf)
+            end
         end
     })
     api.nvim_create_autocmd('OptionSet', {
@@ -68,6 +81,16 @@ local function createEvents()
         group = gid,
         callback = function(ev)
             event:emit(ev.event)
+        end
+    })
+    -- FileType also fires during startup, when OptionSet is suppressed.
+    api.nvim_create_autocmd('FileType', {
+        group = gid,
+        callback = function(ev)
+            local buf = bufmanager:get(ev.buf)
+            if buf then
+                event:emit('FileTypeChanged', ev.buf, vim.bo[ev.buf].filetype, buf.ft)
+            end
         end
     })
     api.nvim_create_autocmd('OptionSet', {
