@@ -61,6 +61,10 @@ To choose a chain by filetype, pass a selector in your setup call. >lua
         end,
     })
 <
+UFO calls the selector on each provider update. Keep the selector cheap.
+A filetype change requests a refresh. A newly available parser or query can
+be selected on the next update without detaching the buffer.
+
 You can also set provider_selector to a list for all buffers. Each entry is a
 built-in provider name or a function taking a buffer number and returning
 ranges or a promise of ranges. An empty result {} means the provider found
@@ -102,6 +106,9 @@ Call these functions on require('ufo').
 
 getFolds(bufnr, providerName)
     Query one named provider for an attached buffer. LSP returns a promise.
+    You own this request. Check the buffer and changedtick before applying
+    delayed results. UFO cancels superseded automatic native LSP requests
+    where possible. It leaves direct getFolds() calls to the caller.
     A range has zero-based, inclusive startLine and endLine fields and an
     optional kind. For example, {startLine = 0, endLine = 2} spans lines 1
     through 3 in the editor.

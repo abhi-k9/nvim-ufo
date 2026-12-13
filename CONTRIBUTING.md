@@ -30,6 +30,25 @@ Run `:UfoInspect` and look for `Selected provider: indent`. At the function head
 4. [The fold manager](lua/ufo/fold/manager.lua) stores the provider result on the buffer, then visits eligible windows. Two splits can have different folds closed over the same text. Row insertions and deletions move each distinct snapshot of previously applied ranges. Matching those bounds against the window distinguishes provider folds from manual folds. The manager recovers each window's closed ranges before [the driver](lua/ufo/fold/driver.lua) rebuilds its manual folds. A buffer extmark can track a closed header across edits, but it has only one endpoint per header and is shared by every split.
 5. On redraw, [the decorator](lua/ufo/decorator.lua) finds visible fold headers. [The renderer](lua/ufo/render/init.lua) combines highlights and inline text into the chunks shown on a closed fold. After redraw, compare the visible headers' captured highlights and inline text with live extmarks. IDs alone cannot detect in-place changes. For a peek, [the preview](lua/ufo/preview/init.lua) owns the scratch buffers and temporary mappings until the session closes. Trace translates the selected scratch line back to its source line.
 
+## Trace asynchronous work
+
+Start with the owner of the work. A fold buffer owns its initial timer and
+one current automatic request. A preview owns its highlight timer. Closing
+a timer cannot retract an already scheduled callback, so check its identity
+again before using a buffer or a window. Use `vim.schedule` to leave a
+textlocked event and `vim.defer_fn` for a one-shot delay.
+
+`FoldBuffer:cancelRequest()` invalidates the token before asking the native
+LSP client to cancel. Clients can reply during cancellation or never reply.
+Settle the local request once in either case. Custom providers and Coc need
+no cancellation API. Their old results cannot start fallback or update folds.
+
+Keep promises at the provider boundary. The executor runs immediately and
+handlers run later. The public LSP result supports `thenCall`, `catch` and
+`finally`. Automatic updates must leave these caller-owned requests alone.
+The [ownership tests](tests/ownership.lua) use controlled replies to exercise
+both paths without depending on server timing.
+
 ## Keep track of coordinates
 
 | Where | Convention | Example |
@@ -54,6 +73,9 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'lua
 | [lifecycle.lua](tests/lifecycle.lua) | Preview ownership, local mappings, window options, inlay hints and setup reloads |
 | [lsp.lua](tests/lsp.lua) | Immediate fallback, native client attachment, detachment and Coc readiness |
 | [navigation.lua](tests/navigation.lua) | Fold motions, nested preview navigation, trace and provider ordering |
+| [ownership.lua](tests/ownership.lua) | Cancellation, reconnects and public promise chains |
+| [scheduling.lua](tests/scheduling.lua) | Fast events, deferred highlights and source edits during a preview |
+| [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |
 | [split-folds.lua](tests/split-folds.lua) | Independent closed folds, cursor positions and viewports after an edit |
 
 Run the full suite with the same runtime paths. Each script starts with fresh buffers, mappings and provider state.

@@ -88,16 +88,17 @@ local function goNextClosedAndPeek()
 end
 
 local function applyFoldsAndThenCloseAllFolds(providerName)
-    require('async')(function()
-        local bufnr = vim.api.nvim_get_current_buf()
-        require('ufo').attach(bufnr)
-        -- The LSP provider returns a promise. Apply its ranges after it resolves.
-        local ranges = await(require('ufo').getFolds(bufnr, providerName))
-        if ranges then
-            local winid = require('ufo').applyFolds(bufnr, ranges)
-            if winid ~= -1 then
-                require('ufo').closeAllFolds()
-            end
+    local ufo = require('ufo')
+    local api = vim.api
+    local bufnr = api.nvim_get_current_buf()
+    ufo.attach(bufnr)
+    local tick = api.nvim_buf_get_changedtick(bufnr)
+    -- Normalize synchronous ranges and the LSP promise. The user can switch
+    -- buffers or edit the source before the result arrives.
+    return require('promise').resolve(ufo.getFolds(bufnr, providerName)):thenCall(function(ranges)
+        if ranges and api.nvim_get_current_buf() == bufnr and api.nvim_buf_get_changedtick(bufnr) == tick
+            and ufo.applyFolds(bufnr, ranges) ~= -1 then
+            ufo.closeAllFolds()
         end
     end)
 end

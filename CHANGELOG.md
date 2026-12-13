@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Refresh provider selection after a filetype change and reconsider dynamic
+  selectors on updates. Recognize Tree-sitter queries registered in memory.
+- Keep closed folds intact when a client without folding support attaches or detaches.
+- Cancel superseded automatic Neovim LSP requests and skip obsolete fallback.
+- Dismiss stale previews after a source edit. Release attachment and preview
+  timers on cleanup. Provider promises still require promise-async.
+
 ## [1.5.0] - 2025-04-07
 
 ### 🚀 Features
