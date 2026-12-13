@@ -32,8 +32,13 @@ Run `:UfoInspect` and look for `Selected provider: indent`. At the function head
 
 ## Trace asynchronous work
 
-Start with the owner of the work. A fold buffer owns its initial timer and
-one current automatic request. A preview owns its highlight timer. Closing
+A fold buffer owns one automatic request, including its time in the queue.
+On attachment, `scheduleRefresh` gives synchronous window setup a chance to
+choose marker or diff folding. On the next editor turn it checks the token
+and looks for an eligible window. If the buffer was hidden in the meantime,
+`BufWinEnter` retries when the buffer becomes visible.
+
+A preview owns its highlight timer. Closing
 a timer cannot retract an already scheduled callback, so check its identity
 again before using a buffer or a window. Use `vim.schedule` to leave a
 textlocked event and `vim.defer_fn` for a one-shot delay.
@@ -70,11 +75,12 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'lua
 | Suite | Start here when changing |
 | --- | --- |
 | [folding.lua](tests/folding.lua) | Asynchronous updates, fallback, empty results and fold text rendering |
+| [highlights.lua](tests/highlights.lua) | Linked groups, RGB and terminal colors, language-specific captures |
 | [lifecycle.lua](tests/lifecycle.lua) | Preview ownership, local mappings, window options, inlay hints and setup reloads |
 | [lsp.lua](tests/lsp.lua) | Immediate fallback, native client attachment, detachment and Coc readiness |
 | [navigation.lua](tests/navigation.lua) | Fold motions, nested preview navigation, trace and provider ordering |
 | [ownership.lua](tests/ownership.lua) | Cancellation, reconnects and public promise chains |
-| [scheduling.lua](tests/scheduling.lua) | Fast events, deferred highlights and source edits during a preview |
+| [scheduling.lua](tests/scheduling.lua) | Initial refresh, rapid buffer switches, fast events and preview cleanup |
 | [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |
 | [split-folds.lua](tests/split-folds.lua) | Independent closed folds, cursor positions and viewports after an edit |
 

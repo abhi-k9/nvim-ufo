@@ -20,7 +20,7 @@ local function fillSlots(marks, len, concealLevel)
         local hlGroup = m[5]
         local cchar = m[7]
         local isConcealSlot = concealEnabled and cchar
-        if isConcealSlot or hlGroup and hlGroups[hlGroup].foreground then
+        if isConcealSlot or hlGroup and hlGroups[hlGroup].fg then
             local col, endCol, priority = m[2], m[4], m[6]
             if endCol == -1 then
                 endCol = len

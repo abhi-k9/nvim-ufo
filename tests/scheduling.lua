@@ -5,6 +5,53 @@ local preview = require('ufo.preview')
 local promise = require('promise')
 local buf = api.nvim_get_current_buf()
 
+local function drain()
+    local done
+    vim.schedule(function() done = true end)
+    assert(vim.wait(1000, function() return done end))
+end
+
+local function checkAttachment()
+    local calls = 0
+    local opts = {provider_selector = {function(id)
+        if id == buf then calls = calls + 1 end
+        return {}
+    end}}
+    -- Start after synchronous window setup, without a fixed wall-clock wait.
+    ufo.setup(opts)
+    assert(calls == 0)
+    drain()
+    assert(calls == 1, 'first refresh missed the next editor turn')
+    ufo.disable()
+
+    ufo.setup(opts)
+    vim.wo.foldmethod = 'marker'
+    drain()
+    assert(calls == 1, 'overrode a native marker window')
+    ufo.disable()
+    vim.wo.foldmethod = 'manual'
+
+    -- Replacing setup or applying explicit ranges must retire queued work.
+    ufo.setup(opts)
+    ufo.setup(opts)
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 1}})
+    drain()
+    assert(calls == 1 and vim.fn.foldlevel(2) == 1)
+    ufo.disable()
+
+    -- A rapid switch can hide a new buffer before its initial refresh.
+    ufo.setup(opts)
+    local other = api.nvim_create_buf(true, false)
+    api.nvim_set_current_buf(other)
+    drain()
+    assert(calls == 1, 'queried a hidden buffer on attachment')
+    api.nvim_set_current_buf(buf)
+    drain()
+    assert(calls == 2, 'first visible window never requested folds')
+    api.nvim_buf_delete(other, {force = true})
+    ufo.disable()
+end
+
 local function checkProvider()
     local complete, order = nil, {}
     local function provider()
@@ -51,9 +98,8 @@ local function checkPreview()
     local timer = preview.renderTimer
     assert(timer and timer:is_active(), 'missing deferred highlight batch')
     -- The old WinClosed cleanup must leave the second preview alone.
-    local drained
-    vim.schedule(function() drained = true end)
-    assert(vim.wait(1000, function() return drained end) and api.nvim_win_is_valid(second))
+    drain()
+    assert(api.nvim_win_is_valid(second))
     api.nvim_buf_set_lines(buf, 3, 4, false, {'changed'})
     assert(vim.wait(1000, function() return not api.nvim_win_is_valid(second) end),
         'preview kept a stale snapshot after a source edit')
@@ -71,6 +117,7 @@ end
 local function run()
     vim.wo.foldlevel = 99
     api.nvim_buf_set_lines(buf, 0, -1, false, {'root', '  child', 'end'})
+    checkAttachment()
     checkProvider()
     checkPreview()
     assert(not package.loaded.async and _G.await == nil)

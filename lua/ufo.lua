@@ -158,10 +158,12 @@ end
 ---@field [1] string text
 ---@field [2] string|number highlight
 
+---@alias UfoTruncate fun(str: string, width: number): string
+
 ---A handler receives the captured header chunks, one-based inclusive line numbers
 ---and the text area's width in screen cells. truncate(text, width) returns the
 ---longest prefix that fits. For example, truncate('你a', 2) returns '你'.
----@alias UfoFoldVirtTextHandler fun(virtText: UfoExtmarkVirtTextChunk[], lnum: number, endLnum: number, width: number, truncate: fun(str: string, width: number): string, ctx: UfoFoldVirtTextHandlerContext): UfoExtmarkVirtTextChunk[]
+---@alias UfoFoldVirtTextHandler fun(virtText: UfoExtmarkVirtTextChunk[], lnum: number, endLnum: number, width: number, truncate: UfoTruncate, ctx: UfoFoldVirtTextHandlerContext): UfoExtmarkVirtTextChunk[]
 
 ---Override the global fold text handler for one buffer. Return text/highlight
 ---pairs to display on the header. An empty list keeps the range extmark and

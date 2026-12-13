@@ -2,6 +2,25 @@ local highlighter = require('vim.treesitter.highlighter')
 
 local M = {}
 
+-- Resolve the same language-qualified group Neovim uses for a capture.
+-- Capture IDs are local to a query. Repeated ranges reuse the highlight
+-- ID without calling the highlighter's private cache accessor.
+local captureIds = setmetatable({}, {__mode = 'k'})
+
+local function highlightId(query, capture, lang)
+    local ids = captureIds[query]
+    if not ids then
+        ids = {}
+        captureIds[query] = ids
+    end
+    if not ids[capture] then
+        local name = query.captures[capture]
+        ids[capture] = vim.startswith(name, '_') and 0
+            or vim.api.nvim_get_hl_id_by_name('@' .. name .. '.' .. lang)
+    end
+    return ids[capture]
+end
+
 function M.rendering(bufnr)
     local data = highlighter.active[bufnr]
     return data ~= nil and data.parsing
@@ -32,19 +51,20 @@ function M.getHighlightsByRange(bufnr, startRange, endRange, hlGroups)
         if rootEndRow < row or rootStartRow > endRow then
             return
         end
-        local query = data:get_query(tree:lang())
+        local lang = tree:lang()
+        local query = data:get_query(lang):query()
         -- Some injected languages may not have highlight queries.
-        if not query:query() then
+        if not query then
             return
         end
-        local iter = query:query():iter_captures(root, data.bufnr, row, endRow + 1)
+        local iter = query:iter_captures(root, data.bufnr, row, endRow + 1)
         -- Record the last range and priority
         local lsr, lsc, ler, lec, lpriority, last
         for capture, node, metadata in iter do
             if not capture then
                 break
             end
-            local hlId = assert(query:get_hl_from_capture(capture))
+            local hlId = highlightId(query, capture, lang)
             local priority = tonumber(metadata.priority) or 100
             local conceal = metadata.conceal
             local sr, sc, er, ec = node:range()
@@ -58,7 +78,7 @@ function M.getHighlightsByRange(bufnr, startRange, endRange, hlGroups)
                 if hlGroups then
                     -- Overlap highlighting if range is equal to last's
                     if lsr == sr and lsc == sc and ler == er and lec == ec then
-                        if hlGroups[hlId].foreground and lpriority <= priority then
+                        if hlGroups[hlId].fg and lpriority <= priority then
                             last[5], last[6], last[7] = hlId, priority, conceal
                         end
                     else
