@@ -3,7 +3,7 @@ local bufmanager = require('ufo.bufmanager')
 
 local LSP = {}
 
-function LSP.getFolds(bufnr)
+function LSP.getFolds(bufnr, owner)
     local buf = bufmanager:get(bufnr)
     if not buf then
         return promise.resolve()
@@ -19,7 +19,7 @@ function LSP.getFolds(bufnr)
         return coc.requestFoldingRange(bufnr)
     end
     if package.loaded['vim.lsp'] then
-        return require('ufo.provider.lsp.nvim').requestFoldingRange(bufnr)
+        return require('ufo.provider.lsp.nvim').requestFoldingRange(bufnr, nil, owner)
     end
     return promise.reject('UfoFallbackException')
 end

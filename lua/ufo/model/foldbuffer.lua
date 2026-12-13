@@ -67,12 +67,26 @@ function FoldBuffer:lines(lnum, endLnum)
     return self.buf:lines(lnum, endLnum)
 end
 
+-- Invalidate first. A client may reply synchronously from cancel_request.
+-- Custom promises have no cancellation protocol, so their continuations
+-- check the same token before starting another provider or applying ranges.
+function FoldBuffer:cancelRequest()
+    local request = self.currentRequest
+    self.currentRequest = nil
+    if request then
+        request.cancelled = true
+        if request.cancel then
+            request.cancel()
+        end
+    end
+end
+
 function FoldBuffer:reset(clear)
     self.status = 'start'
     self.providers = nil
     self.selectedProvider = nil
     self.version = 0
-    self.currentRequest = nil
+    self:cancelRequest()
     self.foldRanges = {}
     self:resetFoldedLines(clear)
     self.windowRanges = {}

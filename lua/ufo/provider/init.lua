@@ -23,8 +23,9 @@ end
 ---
 ---@param providers table
 ---@param bufnr number
+---@param owner? table Request token for automatic updates. Public queries are caller-owned.
 ---@return Promise
-function Provider:requestFoldingRange(providers, bufnr)
+function Provider:requestFoldingRange(providers, bufnr, owner)
 
     local s
     if log.isEnabled('debug') then
@@ -35,14 +36,19 @@ function Provider:requestFoldingRange(providers, bufnr)
     local function request(index)
         local selected = providers[index]
         return promise(function(resolve)
-            resolve(self:getFunction(selected)(bufnr))
+            local getFolds = self:getFunction(selected)
+            if selected == 'lsp' then
+                resolve(getFolds(bufnr, owner))
+            else
+                resolve(getFolds(bufnr))
+            end
         end):thenCall(function(ranges)
             return {selected, ranges}
         end, function(reason)
             if not needFallback(reason) then
                 return promise.reject(reason)
             end
-            if providers[index + 1] then
+            if providers[index + 1] and not (owner and owner.cancelled) then
                 return request(index + 1)
             end
             return {}

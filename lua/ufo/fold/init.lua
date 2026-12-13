@@ -99,7 +99,7 @@ function Fold.update(bufnr)
         return promise.resolve()
     end
     if manager:isFoldMethodsDisabled(fb) then
-        fb.currentRequest = nil
+        fb:cancelRequest()
         fb.selectedProvider = nil
         fb.version = -1
         if not pcall(fb.getRangesFromExtmarks, fb) then
@@ -117,6 +117,7 @@ function Fold.update(bufnr)
     local changedtick, ft, bt = fb:changedtick(), fb:filetype(), fb:buftype()
     -- The token identifies this request even when two requests have the same
     -- changedtick (for example, when an LSP client attaches mid-request).
+    fb:cancelRequest()
     local request = {}
     fb.currentRequest = request
 
@@ -134,7 +135,7 @@ function Fold.update(bufnr)
     end
 
     log.info('providers:', fb.providers)
-    return provider:requestFoldingRange(fb.providers, bufnr):thenCall(function(res)
+    return provider:requestFoldingRange(fb.providers, bufnr, request):thenCall(function(res)
         if not finishRequest(true) then
             return
         end
@@ -184,7 +185,7 @@ function Fold.setStatus(bufnr, status)
         old = fb.status
         fb.status = status
         if status == 'stop' then
-            fb.currentRequest = nil
+            fb:cancelRequest()
         end
     end
     return old
@@ -246,10 +247,14 @@ end
 
 local function refreshLsp(bufnr, fb)
     if fb and fb.providers and vim.tbl_contains(fb.providers, 'lsp') then
-        -- LspDetach fires before the client leaves the registry. Check that
-        -- the same buffer is still attached when the callback runs.
+        -- Invalidate now, then query the registry after LspDetach completes.
+        -- A detach/attach pair can reuse the same ID in one event-loop turn.
+        fb:cancelRequest()
+        local refresh = {}
+        fb.currentRequest = refresh
         vim.schedule(function()
-            if manager:get(bufnr) == fb then
+            if manager:get(bufnr) == fb and fb.currentRequest == refresh then
+                fb.currentRequest = nil
                 fb.version = -1
                 Fold.update(bufnr)
             end
@@ -322,7 +327,7 @@ function Fold:initialize(ns)
         if not fb or new == old or not fb.providers then
             return
         end
-        fb.currentRequest = nil
+        fb:cancelRequest()
         fb.providers = nil
         fb.version = -1
         -- Let filetype plugins and the buffer option cache finish updating.
