@@ -95,7 +95,7 @@ local function applyFoldsAndThenCloseAllFolds(providerName)
     local tick = api.nvim_buf_get_changedtick(bufnr)
     -- Normalize synchronous ranges and the LSP promise. The user can switch
     -- buffers or edit the source before the result arrives.
-    return require('promise').resolve(ufo.getFolds(bufnr, providerName)):thenCall(function(ranges)
+    return require('ufo.promise').resolve(ufo.getFolds(bufnr, providerName)):thenCall(function(ranges)
         if ranges and api.nvim_get_current_buf() == bufnr and api.nvim_buf_get_changedtick(bufnr) == tick
             and ufo.applyFolds(bufnr, ranges) ~= -1 then
             ufo.closeAllFolds()

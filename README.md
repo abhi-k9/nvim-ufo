@@ -49,7 +49,7 @@ vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldclose:'
 
 ### Requirements
 
-Install Neovim 0.12.0 or later and the `kevinhwang91/promise-async` plugin.
+UFO runs on Neovim 0.12.0 or later with no required Lua plugins.
 Indentation folding works without a language server or Tree-sitter parser.
 
 ### Installation
@@ -57,19 +57,26 @@ Indentation folding works without a language server or Tree-sitter parser.
 Add this plugin specification to your lazy.nvim plugin list.
 
 ```lua
-{ 'abhi-k9/nvim-ufo', dependencies = { 'kevinhwang91/promise-async' } }
+{ 'abhi-k9/nvim-ufo', opts = {} }
 ```
 
 With Packer, add this declaration inside the startup function.
 
 ```lua
-use { 'abhi-k9/nvim-ufo', requires = 'kevinhwang91/promise-async' }
+use 'abhi-k9/nvim-ufo'
 ```
+
+**Upgrading from a previous version**
+
+Update UFO before removing `kevinhwang91/promise-async` from its dependencies.
+Keep the library if another plugin or your own code still imports `promise` or
+`async`. Existing fold settings and mappings can stay as they are.
 
 ### Minimal configuration
 
-Run this Lua configuration after both plugins load. With lazy.nvim, you can
-place it in the plugin spec's `config = function() ... end` callback.
+The lazy.nvim example above calls `setup()` for you. To add the options and
+mappings below, use this block in a `config = function() ... end` callback
+instead of `opts = {}`. With Packer, run it after the plugin loads.
 
 ```lua
 local ufo = require('ufo')
@@ -117,9 +124,10 @@ require('ufo').setup({provider_selector = {'lsp', 'treesitter', 'indent'}})
 
 UFO calls a selector function on each provider update. Keep it cheap. For example,
 you can choose a parser installed since the last update without detaching the buffer.
-Lists accept provider names and
-custom functions that return ranges or a promise. A provider can request the next provider
-by raising or rejecting with `UfoFallbackException`. A successful empty list ends the search.
+Lists accept provider names and functions that receive a buffer number.
+Return a list of ranges, a promise, or a Neovim 0.13+ `vim.async` task that
+produces the list. Returning `{}` clears provider folds and ends the search.
+To try the next provider, raise or reject with `UfoFallbackException`.
 Other errors propagate. Use `:UfoInspect` to see the configured order and selected provider.
 
 If no LSP adapter is ready, UFO immediately tries the next provider.
@@ -230,6 +238,35 @@ Call public functions on `require('ufo')`. For example,
 `peekFoldedLinesUnderCursor(true)` enters the preview and returns its window
 ID if the cursor is on a closed fold. See `:help nvim-ufo-api` for range
 coordinates and return values when writing a provider. [Annotated Lua API](./lua/ufo.lua)
+
+For custom providers, `require('ufo.promise')` supplies `new`, `resolve` and
+`reject`. For example, this function wraps a callback that supplies an error
+and a list of ranges.
+
+```lua
+local promise = require('ufo.promise')
+
+local function provider(bufnr)
+    return promise.new(function(resolve, reject)
+        -- Replace fetch_ranges with your callback-based source.
+        fetch_ranges(bufnr, function(err, ranges)
+            if err then
+                reject(err)
+            else
+                resolve(ranges)
+            end
+        end)
+    end)
+end
+
+require('ufo').setup({provider_selector = {provider, 'indent'}})
+```
+
+To consume a result, use `promise.resolve(ufo.getFolds(bufnr, name))` for
+both immediate and delayed ranges. Chain `:thenCall()`, `:catch()` and
+`:finally()` as before. UFO accepts results from `promise-async` and keeps
+its return type for direct LSP calls if the caller has already loaded
+`require('promise')`. See `:help ufo-promise` and [the examples](doc/example.lua).
 
 ### Highlight groups
 
