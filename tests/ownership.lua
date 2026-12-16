@@ -1,7 +1,7 @@
 local api = vim.api
 local ufo = require('ufo')
 local fold = require('ufo.fold')
-local promise = require('promise')
+local promise = require('ufo.promise')
 local buf = api.nvim_get_current_buf()
 local replies, cancellations = {}, {}
 local client = {id = 1}
@@ -84,7 +84,7 @@ local function run()
     local reject, called
     ufo.setup({provider_selector = {
         function()
-            return promise(function(_, fail) reject = fail end)
+            return promise.new(function(_, fail) reject = fail end)
         end,
         function() called = true end
     }})

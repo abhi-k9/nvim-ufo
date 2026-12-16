@@ -2,7 +2,7 @@ local api = vim.api
 local ufo = require('ufo')
 local fold = require('ufo.fold')
 local preview = require('ufo.preview')
-local promise = require('promise')
+local promise = require('ufo.promise')
 local buf = api.nvim_get_current_buf()
 
 local function drain()
@@ -56,7 +56,7 @@ local function checkProvider()
     local complete, order = nil, {}
     local function provider()
         table.insert(order, 'provider')
-        return promise(function(resolve)
+        return promise.new(function(resolve)
             complete = resolve
         end)
     end
@@ -120,7 +120,7 @@ local function run()
     checkAttachment()
     checkProvider()
     checkPreview()
-    assert(not package.loaded.async and _G.await == nil)
+    assert(not package.loaded.async and rawget(_G, 'await') == nil)
 end
 
 local ok, err = xpcall(run, debug.traceback)

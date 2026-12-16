@@ -1,6 +1,6 @@
 local uv = vim.uv
 
-local promise = require('promise')
+local promise = require('ufo.promise')
 local log = require('ufo.lib.log')
 
 ---@class Provider UfoProvider
@@ -24,7 +24,7 @@ end
 ---@param providers table
 ---@param bufnr number
 ---@param owner? table Request token for automatic updates. Public queries are caller-owned.
----@return Promise
+---@return UfoPromise
 function Provider:requestFoldingRange(providers, bufnr, owner)
 
     local s
@@ -35,7 +35,7 @@ function Provider:requestFoldingRange(providers, bufnr, owner)
     -- fallback rejection advances the chain to the next provider.
     local function request(index)
         local selected = providers[index]
-        return promise(function(resolve)
+        return promise.new(function(resolve)
             local getFolds = self:getFunction(selected)
             if selected == 'lsp' then
                 resolve(getFolds(bufnr, owner))

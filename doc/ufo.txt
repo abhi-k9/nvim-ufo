@@ -10,8 +10,8 @@ Configuration and examples                         |nvim-ufo-default-config|
 ==============================================================================
 Getting started                                               *nvim-ufo-setup*
 
-UFO requires Neovim 0.12.0 or later. Install abhi-k9/nvim-ufo and
-kevinhwang91/promise-async, then run this after both are on 'runtimepath'. >lua
+UFO requires Neovim 0.12.0 or later and has no required plugin dependencies.
+Install abhi-k9/nvim-ufo and run this after it is on 'runtimepath'. >lua
 
     local ufo = require('ufo')
     vim.o.foldenable = true
@@ -71,8 +71,9 @@ be selected on the next update without detaching the buffer.
 
 You can also set provider_selector to a list for all buffers. Each entry is a
 built-in provider name or a function taking a buffer number and returning
-ranges or a promise of ranges. An empty result {} means the provider found
-zero folds and completes the request. To try the next provider, raise
+ranges or a promise of ranges. Neovim 0.13+ providers can also return
+a vim.async task. See |ufo-promise|. An empty list {} clears the provider's
+folds and completes the request. To try the next provider, raise
 error('UfoFallbackException') or reject the promise with that string. Other
 errors propagate. See |nvim-ufo-api| for the range format.
 
@@ -109,13 +110,42 @@ Lua API                                                         *nvim-ufo-api*
 Call these functions on require('ufo').
 
 getFolds(bufnr, providerName)
-    Query one named provider for an attached buffer. LSP returns a promise.
+    Query a provider for an attached buffer. LSP returns a |ufo-promise|.
+    Other built-in providers return their ranges synchronously.
     You own this request. Check the buffer and changedtick before applying
     delayed results. UFO cancels superseded automatic native LSP requests
     where possible. It leaves direct getFolds() calls to the caller.
     A range has zero-based, inclusive startLine and endLine fields and an
     optional kind. For example, {startLine = 0, endLine = 2} spans lines 1
     through 3 in the editor.
+
+Provider promises                                               *ufo-promise*
+
+Use require('ufo.promise') for callback-based providers. >lua
+
+    local promise = require('ufo.promise')
+    local bufnr = vim.api.nvim_get_current_buf()
+    local result = promise.resolve(require('ufo').getFolds(bufnr, 'lsp'))
+    result:thenCall(function(ranges)
+        vim.print(ranges)
+    end):catch(function(reason)
+        vim.notify(vim.inspect(reason), vim.log.levels.ERROR)
+    end)
+<
+    promise.new(function(resolve, reject) ... end) calls the function
+    immediately. The first call to resolve(value) or reject(reason) wins.
+    promise.resolve(value) accepts a plain value, a promise with thenCall,
+    or a vim.async task on Neovim 0.13+. promise.reject(reason) creates a
+    failed result. UFO observes a task without taking over cancellation.
+
+    :thenCall(success, failure) returns a new promise. Handlers run later
+    on the main loop. Their return value becomes the next result. A thrown
+    error rejects it. :catch(failure) handles rejection. :finally(cleanup)
+    runs synchronous cleanup and preserves the outcome unless cleanup throws.
+
+    You can remove promise-async if nothing else needs it. For callers that
+    have already loaded require('promise'), direct LSP queries still return
+    that library's promise type. UFO never loads it automatically.
 
 applyFolds(bufnr, ranges)
     Apply resolved ranges synchronously to eligible windows showing the

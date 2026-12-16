@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Install UFO on its own. Provider promises now live in `ufo.promise`.
+  Keep `promise-async` only for code that uses it directly. Existing custom
+  providers can still return its promises.
+- Accept `vim.async` tasks from custom providers on Neovim 0.13 and later.
+
 - Start requesting folds on the next editor turn after window setup. Retry
   if the buffer was hidden before the first request.
 - Resolve linked highlights with Neovim's current API and look up
@@ -12,7 +17,7 @@
 - Keep closed folds intact when a client without folding support attaches or detaches.
 - Cancel superseded automatic Neovim LSP requests and skip obsolete fallback.
 - Dismiss stale previews after a source edit. Release preview timers
-  on cleanup. Provider promises still require promise-async.
+  on cleanup.
 
 ## [1.5.0] - 2025-04-07
 

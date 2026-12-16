@@ -2,7 +2,7 @@ local api = vim.api
 local cmd = vim.cmd
 
 local config = require('ufo.config')
-local promise = require('promise')
+local promise = require('ufo.promise')
 local utils = require('ufo.utils')
 local provider = require('ufo.provider')
 local log = require('ufo.lib.log')

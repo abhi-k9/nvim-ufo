@@ -2,14 +2,14 @@
 
 ## Run a fold from your checkout
 
-With Git and Neovim on your PATH, clone the plugin and its Lua dependency side by side. The commands below use Bash, including Git Bash on Windows. CI runs Neovim 0.12.0, 0.12.6 and 0.13.0 on Linux, plus 0.12.6 on macOS and Windows. Use the same promise-async revision as CI.
+With Git and Neovim on your PATH, clone UFO and run it directly. These commands
+use Bash, including Git Bash on Windows. CI runs Neovim 0.12.0, 0.12.6 and
+0.13.0 on Linux, plus 0.12.6 on macOS and Windows.
 
 ```sh
 git clone https://github.com/abhi-k9/nvim-ufo.git
-git clone https://github.com/kevinhwang91/promise-async.git
-git -C promise-async checkout --detach 119e8961014c9bfaf1487bf3c2a393d254f337e2
 cd nvim-ufo
-nvim -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' lua/ufo/main.lua
+nvim -u NONE -i NONE --cmd 'set rtp^=.' lua/ufo/main.lua
 ```
 
 This loads the checkout directly through Neovim's `runtimepath`. In that session, enter these commands.
@@ -26,7 +26,7 @@ Run `:UfoInspect` and look for `Selected provider: indent`. At the function head
 
 1. [The public API](lua/ufo.lua) passes setup options to [the configuration module](lua/ufo/config.lua). [Startup](lua/ufo/main.lua) registers editor events and their listeners before [the buffer manager](lua/ufo/bufmanager.lua) attaches buffers already on screen.
 2. [The buffer model](lua/ufo/model/buffer.lua) receives Neovim's `on_lines` callback. It updates its line cache and sends `BufLinesChanged` to consumers such as the [indent provider](lua/ufo/provider/indent.lua). Separately, the editor's `TextChanged` event schedules [Fold.update](lua/ufo/fold/init.lua), which groups rapid edits into one request.
-3. [The provider chain](lua/ufo/provider/init.lua) accepts a list of ranges or a promise for that list. A provider can return `{}` to clear its folds or signal `UfoFallbackException` to try the next provider. Before applying a response, `Fold.update` checks the request identity, buffer identity, filetype, buftype and changedtick. A late response must never overwrite a newer request or an explicit `applyFolds()` call.
+3. [The provider chain](lua/ufo/provider/init.lua) accepts ranges, a promise or a Neovim 0.13+ task. A provider can return `{}` to clear its folds or signal `UfoFallbackException` to try the next provider. Before applying a response, `Fold.update` checks the request identity, buffer identity, filetype, buftype and changedtick. A late response must never overwrite a newer request or an explicit `applyFolds()` call.
 4. [The fold manager](lua/ufo/fold/manager.lua) stores the provider result on the buffer, then visits eligible windows. Two splits can have different folds closed over the same text. Row insertions and deletions move each distinct snapshot of previously applied ranges. Matching those bounds against the window distinguishes provider folds from manual folds. The manager recovers each window's closed ranges before [the driver](lua/ufo/fold/driver.lua) rebuilds its manual folds. A buffer extmark can track a closed header across edits, but it has only one endpoint per header and is shared by every split.
 5. On redraw, [the decorator](lua/ufo/decorator.lua) finds visible fold headers. [The renderer](lua/ufo/render/init.lua) combines highlights and inline text into the chunks shown on a closed fold. After redraw, compare the visible headers' captured highlights and inline text with live extmarks. IDs alone cannot detect in-place changes. For a peek, [the preview](lua/ufo/preview/init.lua) owns the scratch buffers and temporary mappings until the session closes. Trace translates the selected scratch line back to its source line.
 
@@ -48,11 +48,28 @@ LSP client to cancel. Clients can reply during cancellation or never reply.
 Settle the local request once in either case. Custom providers and Coc need
 no cancellation API. Their old results cannot start fallback or update folds.
 
-Keep promises at the provider boundary. The executor runs immediately and
-handlers run later. The public LSP result supports `thenCall`, `catch` and
-`finally`. Automatic updates must leave these caller-owned requests alone.
-The [ownership tests](tests/ownership.lua) use controlled replies to exercise
-both paths without depending on server timing.
+### Follow a provider result
+
+Start in [the provider chain](lua/ufo/provider/init.lua). It chooses which
+provider to call and whether to fall back. [ufo.promise](lua/ufo/promise.lua)
+knows how to deliver a value or an error. It has no knowledge of buffers,
+folds, LSP clients or cancellation tokens.
+
+1. `promise.new` calls its executor immediately. The first reply owns the
+   result, even if it points to more asynchronous work.
+2. `adopt` accepts plain values, follows another promise's `thenCall`, or
+   subscribes to a Neovim 0.13+ task through `on_complete`. A libuv callback
+   can run in a fast event, so move back to the editor loop before calling
+   methods on another plugin's result.
+3. `settle` schedules each listener with `vim.schedule`. Each `:thenCall`
+   creates an independent chain. A thrown error rejects that chain. A missing
+   handler passes the original value or error to the next link.
+
+The public LSP result supports `thenCall`, `catch` and `finally`. Only the
+[public API](lua/ufo.lua) checks for an already loaded external promise module.
+Keep that compatibility logic out of the built-in providers. See the
+[ownership tests](tests/ownership.lua) for cancellation and
+[promise tests](tests/promise.lua) for callback order and error handling.
 
 ## Keep track of coordinates
 
@@ -69,7 +86,7 @@ both paths without depending on server timing.
 From the plugin root, run one suite in a fresh process. A passing run prints a success message and exits with status zero.
 
 ```sh
-nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile tests/folding.lua'
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua'
 ```
 
 | Suite | Start here when changing |
@@ -80,16 +97,29 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'lua
 | [lsp.lua](tests/lsp.lua) | Immediate fallback, native client attachment, detachment and Coc readiness |
 | [navigation.lua](tests/navigation.lua) | Fold motions, nested preview navigation, trace and provider ordering |
 | [ownership.lua](tests/ownership.lua) | Cancellation, reconnects and public promise chains |
+| [promise.lua](tests/promise.lua) | Result delivery, error handling, cycles and native tasks |
 | [scheduling.lua](tests/scheduling.lua) | Initial refresh, rapid buffer switches, fast events and preview cleanup |
 | [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |
 | [split-folds.lua](tests/split-folds.lua) | Independent closed folds, cursor positions and viewports after an edit |
 
-Run the full suite with the same runtime paths. Each script starts with fresh buffers, mappings and provider state.
+Run all standalone suites with only UFO on the runtime path. Each script starts with fresh buffers, mappings and provider state.
 
 ```sh
 for suite in tests/*.lua; do
-  nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c "luafile $suite" || exit 1
+  nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite" || exit 1
 done
+```
+
+### Optional compatibility check
+
+Run [this separate test](tests/compat/promise-async.lua) when changing the
+public promise API or provider chain. It exercises a configuration that still
+uses the external library. From the UFO checkout, use the same revision as CI.
+
+```sh
+git clone https://github.com/kevinhwang91/promise-async.git ../promise-async
+git -C ../promise-async checkout --detach 119e8961014c9bfaf1487bf3c2a393d254f337e2
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile tests/compat/promise-async.lua'
 ```
 
 ## Measure performance
@@ -99,11 +129,11 @@ Run each benchmark in a fresh process. Keep timing results separate from suite o
 - [split-folds.lua](benchmarks/split-folds.lua) measures dense and sparse buffers. Each result is the median of 101 samples after 20 warm-ups. The apply-only cases edit a character before timing. Two-window cases also close alternating folds in each split. The row-shift case includes the insertion or deletion above the folds so the measurement covers `on_lines` and application.
 - [provider.lua](benchmarks/provider.lua) measures elapsed time from setup to the first rendered header without a language server. It then reports the median of three updates through redraw. Calling `Fold.update` directly excludes the edit debounce.
 
-The [workflow](.github/workflows/test.yml) runs the candidate's benchmark scripts against both revisions with the same Neovim and dependency. The order is ABBA then BAAB, with A for the PR base and B for the candidate. Compare the four per-revision medians for each workload on the same runner. No timing threshold determines success.
+The [workflow](.github/workflows/test.yml) runs the candidate's benchmark scripts against both revisions with the same Neovim. Only the base gets the pinned external library on its runtime path so older revisions still load. The order is ABBA then BAAB, with A for the PR base and B for the candidate. Compare the four per-revision medians for each workload on the same runner. No timing threshold determines success.
 
 ```sh
-nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile benchmarks/split-folds.lua'
-nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile benchmarks/provider.lua'
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/split-folds.lua'
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/provider.lua'
 ```
 
 ## Diagnose a missing fold

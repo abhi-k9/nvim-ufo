@@ -1,5 +1,5 @@
--- Put the revision under test and promise-async on runtimepath.
--- nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile benchmarks/split-folds.lua'
+-- Put the revision under test on runtimepath.
+-- nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/split-folds.lua'
 local api = vim.api
 local ufo = require('ufo')
 

@@ -66,7 +66,7 @@ local function run()
     local coc = require('ufo.provider.lsp.coc')
     coc.runCommand = function(command)
         assert(command == 'ufo.foldingRange')
-        return require('promise').resolve({{startLine = 0, endLine = 2}})
+        return require('ufo.promise').resolve({{startLine = 0, endLine = 2}})
     end
     coc.handleInitNotify()
     waitFor(first, 'lsp')
