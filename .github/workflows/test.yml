@@ -1,12 +1,21 @@
 name: Folding regression tests
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   headless:
+    timeout-minutes: 12
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -14,43 +23,60 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04]
-        # Linux covers the version range. All three platforms also test 0.12.6.
-        neovim: [v0.12.0, v0.12.6, v0.13.0]
+        # SHA-256 digests from the corresponding Neovim release assets.
         include:
+          - os: ubuntu-24.04
+            neovim: v0.12.0
+            sha256: 160b69125defb16e60b283b69be112fd4850d67ac8f9a752328c20ad43ec34af
+          - os: ubuntu-24.04
+            neovim: v0.12.6
+            sha256: 474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87
+          - os: ubuntu-24.04
+            neovim: v0.13.0
+            sha256: c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
           - os: macos-26-intel
             neovim: v0.12.6
+            sha256: 481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998
           - os: windows-2022
             neovim: v0.12.6
+            sha256: 4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Install Neovim
         env:
           VERSION: ${{ matrix.neovim }}
+          SHA256: ${{ matrix.sha256 }}
         run: |
           cd "$RUNNER_TEMP"
-          release="https://github.com/neovim/neovim/releases/download/$VERSION"
           case "$RUNNER_OS" in
-            Windows)
-              curl -fsSL --retry 3 "$release/nvim-win64.zip" -o nvim.zip
-              pwsh -NoProfile -Command "Expand-Archive -LiteralPath nvim.zip -DestinationPath ."
-              cygpath -w "$PWD/nvim-win64/bin" >> "$GITHUB_PATH"
-              ;;
-            macOS|Linux)
-              asset=nvim-linux-x86_64
-              if [[ "$RUNNER_OS" == macOS ]]; then asset="nvim-macos-$(uname -m)"; fi
-              curl -fsSL --retry 3 "$release/$asset.tar.gz" | tar -xz
-              echo "$PWD/$asset/bin" >> "$GITHUB_PATH"
-              ;;
+            Windows) archive=nvim-win64.zip ;;
+            macOS) archive=nvim-macos-x86_64.tar.gz ;;
+            Linux) archive=nvim-linux-x86_64.tar.gz ;;
           esac
+          curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/$VERSION/$archive" -o "$archive"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            echo "$SHA256  $archive" | shasum -a 256 -c -
+          else
+            echo "$SHA256  $archive" | sha256sum -c -
+          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath nvim-win64.zip -DestinationPath ."
+            cygpath -w "$PWD/nvim-win64/bin" >> "$GITHUB_PATH"
+          else
+            tar -xzf "$archive"
+            echo "$RUNNER_TEMP/${archive%.tar.gz}/bin" >> "$GITHUB_PATH"
+          fi
       - name: Run headless tests
         run: |
           for suite in tests/*.lua; do
             nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite"
           done
       # Test the plugin by itself before fetching the optional legacy library.
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
           repository: kevinhwang91/promise-async
           ref: 119e8961014c9bfaf1487bf3c2a393d254f337e2
           path: deps/promise-async
@@ -58,11 +84,14 @@ jobs:
         run: |
           nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c 'luafile tests/compat/promise-async.lua'
       - name: Check out PR base for comparison
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.neovim == 'v0.13.0'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
           path: deps/base
       - name: Measure post-edit fold application
+        if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.neovim == 'v0.13.0'
         run: |
           nvim --version | head -3
           # Counterbalance process order on the same runner (ABBA, BAAB).
