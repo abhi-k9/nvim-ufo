@@ -24,11 +24,6 @@ jobs:
             neovim: v0.12.6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: kevinhwang91/promise-async
-          ref: 119e8961014c9bfaf1487bf3c2a393d254f337e2
-          path: deps/promise-async
       - name: Install Neovim
         env:
           VERSION: ${{ matrix.neovim }}
@@ -51,8 +46,17 @@ jobs:
       - name: Run headless tests
         run: |
           for suite in tests/*.lua; do
-            nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c "luafile $suite"
+            nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite"
           done
+      # Test the plugin by itself before fetching the optional legacy library.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: kevinhwang91/promise-async
+          ref: 119e8961014c9bfaf1487bf3c2a393d254f337e2
+          path: deps/promise-async
+      - name: Check promise-async compatibility
+        run: |
+          nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c 'luafile tests/compat/promise-async.lua'
       - name: Check out PR base for comparison
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -64,6 +68,11 @@ jobs:
           # Counterbalance process order on the same runner (ABBA, BAAB).
           for plugin in deps/base . . deps/base . deps/base deps/base .; do
             echo "Plugin $plugin"
-            nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/split-folds.lua'
-            nvim --headless -u NONE -i NONE --cmd "set rtp^=$plugin rtp^=deps/promise-async" -c 'luafile benchmarks/provider.lua'
+            runtime="set rtp^=$plugin"
+            # Older PR bases still import promise-async during startup.
+            if [[ "$plugin" == deps/base ]]; then
+              runtime+=" rtp^=deps/promise-async"
+            fi
+            nvim --headless -u NONE -i NONE --cmd "$runtime" -c 'luafile benchmarks/split-folds.lua'
+            nvim --headless -u NONE -i NONE --cmd "$runtime" -c 'luafile benchmarks/provider.lua'
           done

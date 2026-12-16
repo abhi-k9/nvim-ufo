@@ -29,7 +29,6 @@ body:
         ```lua
         -- Use Vim packages install the plugin, also work with some plugins manager such as packer.nvim
         vim.o.packpath = '~/.local/share/nvim/site'
-        vim.cmd('packadd promise-async')
         vim.cmd('packadd nvim-ufo')
 
         -- Setting

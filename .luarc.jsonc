@@ -23,7 +23,6 @@
 	"type.castNumberToInteger": true,
 	"type.weakUnionCheck": true,
 	"workspace.library": [
-		"$VIM/runtime/lua",
-		"$VIM/site/pack/packer/start/promise-async/typings"
+		"$VIM/runtime/lua"
 	]
 }
