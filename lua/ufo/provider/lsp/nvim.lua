@@ -1,5 +1,5 @@
 local util = require('vim.lsp.util')
-local promise = require('promise')
+local promise = require('ufo.promise')
 local utils = require('ufo.utils')
 local log = require('ufo.lib.log')
 local foldingrange = require('ufo.model.foldingrange')
@@ -14,7 +14,7 @@ local function getClients(bufnr)
 end
 
 function NvimClient.request(client, method, params, bufnr, owner)
-    return promise(function(resolve, reject)
+    return promise.new(function(resolve, reject)
         local finished = false
         local handler = function(err, res)
             if finished then return end
@@ -52,7 +52,7 @@ end
 function NvimClient.requestFoldingRange(bufnr, kind, owner)
     -- The executor runs immediately and adopts the filtered request promise.
     -- Client lookup errors therefore reject the same public promise as before.
-    return promise(function(resolve)
+    return promise.new(function(resolve)
         if not utils.isBufLoaded(bufnr) then
             return resolve(nil)
         end

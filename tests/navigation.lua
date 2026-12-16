@@ -102,7 +102,7 @@ end
 
 local function checkProviders(buf)
     local provider = require('ufo.provider')
-    local promise = require('promise')
+    local promise = require('ufo.promise')
     local order = {}
     local function miss()
         table.insert(order, 1)

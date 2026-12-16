@@ -1,7 +1,7 @@
 local fn = vim.fn
 local event = require('ufo.lib.event')
 
-local promise = require('promise')
+local promise = require('ufo.promise')
 
 ---@class UfoLspCocClient
 ---@field initialized boolean
@@ -11,10 +11,10 @@ local CocClient = {
 
 ---@param action string
 ---@vararg any
----@return Promise
+---@return UfoPromise
 function CocClient.action(action, ...)
     local args = {...}
-    return promise(function(resolve, reject)
+    return promise.new(function(resolve, reject)
         table.insert(args, function(err, res)
             if err ~= vim.NIL then
                 if type(err) == 'string' and
@@ -36,7 +36,7 @@ end
 
 ---@param name string
 ---@vararg any
----@return Promise
+---@return UfoPromise
 function CocClient.runCommand(name, ...)
     return CocClient.action('runCommand', name, ...)
 end
@@ -44,7 +44,7 @@ end
 ---
 ---@param bufnr number
 ---@param kind? string|'comment'|'imports'|'region'
----@return Promise
+---@return UfoPromise
 function CocClient.requestFoldingRange(bufnr, kind)
     if not CocClient.initialized then
         return promise.reject('UfoFallbackException')

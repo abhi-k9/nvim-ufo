@@ -1,11 +1,11 @@
--- Run in headless Neovim with this plugin and promise-async on runtimepath:
--- nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'luafile tests/folding.lua'
+-- Run in headless Neovim with this plugin on runtimepath:
+-- nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua'
 local api = vim.api
 local ufo = require('ufo')
-local promise = require('promise')
+local promise = require('ufo.promise')
 local requests = {}
 local function provider()
-    return promise(function(resolve)
+    return promise.new(function(resolve)
         table.insert(requests, resolve)
     end)
 end

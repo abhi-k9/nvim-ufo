@@ -112,7 +112,7 @@ end
 ---Request ranges from a single built-in provider for an attached buffer.
 ---@param bufnr number
 ---@param providerName UfoProviderEnum|string
----@return UfoFoldingRange[]|Promise|nil
+---@return UfoFoldingRange[]|UfoPromise|nil
 function M.getFolds(bufnr, providerName)
     if type(bufnr) == 'string' and type(providerName) == 'number' then
         -- Older configurations pass the provider name before the buffer number.
@@ -121,7 +121,17 @@ function M.getFolds(bufnr, providerName)
         bufnr, providerName = providerName, bufnr
     end
     local func = require('ufo.provider'):getFunction(providerName)
-    return func(bufnr)
+    local result = func(bufnr)
+
+    -- Older callers can check for the exact promise-async type. Adapt only
+    -- their public LSP results and only if they already loaded the library.
+    -- Automatic requests and synchronous providers never use this bridge.
+    local legacy = package.loaded.promise
+    if providerName == 'lsp' and type(legacy) == 'table' and type(legacy.isInstance) == 'function'
+        and type(legacy.resolve) == 'function' then
+        return legacy.resolve(result)
+    end
+    return result
 end
 
 ---Apply resolved ranges synchronously to eligible windows showing the buffer.

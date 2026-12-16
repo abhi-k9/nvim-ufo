@@ -1,4 +1,4 @@
-local promise = require('promise')
+local promise = require('ufo.promise')
 local bufmanager = require('ufo.bufmanager')
 
 local LSP = {}
