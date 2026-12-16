@@ -129,12 +129,14 @@ Run each benchmark in a fresh process. Keep timing results separate from suite o
 - [split-folds.lua](benchmarks/split-folds.lua) measures dense and sparse buffers. Each result is the median of 101 samples after 20 warm-ups. The apply-only cases edit a character before timing. Two-window cases also close alternating folds in each split. The row-shift case includes the insertion or deletion above the folds so the measurement covers `on_lines` and application.
 - [provider.lua](benchmarks/provider.lua) measures elapsed time from setup to the first rendered header without a language server. It then reports the median of three updates through redraw. Calling `Fold.update` directly excludes the edit debounce.
 
-The [workflow](.github/workflows/test.yml) runs the candidate's benchmark scripts against both revisions with the same Neovim. Only the base gets the pinned external library on its runtime path so older revisions still load. The order is ABBA then BAAB, with A for the PR base and B for the candidate. Compare the four per-revision medians for each workload on the same runner. No timing threshold determines success.
+On PRs, the Linux 0.13.0 job in the [workflow](.github/workflows/test.yml) runs the candidate's benchmark scripts against both revisions with the same Neovim. Only the base gets the pinned external library on its runtime path so older revisions still load. The order is ABBA then BAAB, with A for the PR base and B for the candidate. Compare the four per-revision medians for each workload on the same runner. No timing threshold determines success.
 
 ```sh
 nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/split-folds.lua'
 nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/provider.lua'
 ```
+
+Pull requests, pushes to `main` and manual runs verify the same five platform and version combinations, including the standalone and optional dependency tests. Only a PR has a base revision for benchmarks. When updating the matrix, copy the SHA-256 digest for each matching release archive and check the workflow with `actionlint`. The fork uses read-only checks and does not upload to LuaRocks.
 
 ## Diagnose a missing fold
 
