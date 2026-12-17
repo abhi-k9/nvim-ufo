@@ -276,6 +276,7 @@ end
 ---@param finish number
 ---@param delay? number
 ---@param shared? boolean
+---@return uv.uv_timer_t
 function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, shared)
     vim.validate('handle', handle, 'number')
     vim.validate('hlGroup', hlGroup, 'string')
@@ -316,6 +317,7 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
         winid = shared and handle or nil,
         clear = clearHighlight
     }
+    return timer
 end
 
 return M

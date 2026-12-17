@@ -48,13 +48,8 @@ local function checkOpenFold()
     -- must retire its timer without changing matches in the current window.
     local other = api.nvim_get_current_win()
     vim.cmd('split')
-    local defer, timer = vim.defer_fn
-    vim.defer_fn = function(callback, delay)
-        timer = defer(callback, delay)
-        return timer
-    end
-    require('ufo.render').highlightLinesWithTimeout(other, 'UfoFoldedBg', ns, 1, 3, 60000, true)
-    vim.defer_fn = defer
+    local render = require('ufo.render')
+    local timer = render.highlightLinesWithTimeout(other, 'UfoFoldedBg', ns, 1, 3, 60000, true)
     assert(timer:is_active() and #vim.fn.getmatches(other) == 1 and #vim.fn.getmatches() == 0)
     api.nvim_win_close(other, true)
     assert(timer:is_closing(), 'a closed window kept its highlight timer')
