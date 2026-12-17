@@ -107,7 +107,15 @@ disabled or with 'foldmethod' set to "diff" or "marker" keep native folding.
 ==============================================================================
 Lua API                                                         *nvim-ufo-api*
 
-Call these functions on require('ufo').
+Call these functions on require('ufo'). A buffer number of 0 selects the
+current buffer at the time of the call, including for asynchronous requests.
+
+hasAttached([bufnr]), detach([bufnr]), attach([bufnr])
+    Check, stop or resume management of a buffer. An explicit detach survives
+    window changes and renames within the current UFO session. To keep manual
+    folds, decorated headers and previews while skipping provider requests,
+    return '' from provider_selector. Attaching alone allocates no per-line
+    text or header arrays.
 
 getFolds(bufnr, providerName)
     Query a provider for an attached buffer. LSP returns a |ufo-promise|.

@@ -110,8 +110,24 @@ function BufferManager:attach(bufnr)
 end
 
 function BufferManager:detach(bufnr)
+    if not api.nvim_buf_is_valid(bufnr) then
+        return
+    end
     self.bufDetachSet[bufnr] = true
     event:emit('BufDetach', bufnr)
+end
+
+function BufferManager:onWipeout(bufnr)
+    local detached = self.bufDetachSet
+    if detached[bufnr] then
+        -- :file also fires BufWipeout. Only a real wipe invalidates the
+        -- handle, and that happens after the autocmd returns.
+        vim.schedule(function()
+            if not api.nvim_buf_is_valid(bufnr) then
+                detached[bufnr] = nil
+            end
+        end)
+    end
 end
 
 return BufferManager
