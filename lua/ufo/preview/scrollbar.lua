@@ -39,13 +39,13 @@ function ScrollBar:update()
     end
     local barSize = math.ceil(self.height * self.height / self.lineCount)
     if barSize == self.height and barSize < self.lineCount then
-        barSize = self.height - 1
+        barSize = math.max(1, self.height - 1)
     end
 
     local barPos = math.ceil(self.height * self.topline / self.lineCount)
     local size = barPos + barSize - 1
     if size == self.height then
-        if self.topline + self.height - 1 < self.lineCount then
+        if barPos > 1 and self.topline + self.height - 1 < self.lineCount then
             barPos = barPos - 1
         end
     elseif size > self.height then

@@ -82,6 +82,9 @@ local function checkSetup(buf)
     expect('indent')
     assert(opts.preview.mappings.switch == '')
     assert(not pcall(ufo.setup, {preview = {win_config = {border = 'invalid'}}}))
+    for _, height in ipairs({0, -1, 1.5}) do
+        assert(not pcall(ufo.setup, {preview = {win_config = {maxheight = height}}}))
+    end
     assert(ufo.hasAttached(buf))
     ufo.setup({provider_selector = {'marker'}, override_foldtext = false})
     expect('marker')

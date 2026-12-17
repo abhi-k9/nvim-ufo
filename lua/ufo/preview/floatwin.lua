@@ -209,6 +209,8 @@ end
 function FloatWin.validateConfig(config)
     vim.validate('preview.win_config', config, 'table')
     vim.validate('preview.win_config.maxheight', config.maxheight, 'number')
+    assert(config.maxheight > 0 and config.maxheight % 1 == 0,
+        'preview.win_config.maxheight must be a positive integer')
     vim.validate('preview.win_config.winblend', config.winblend, 'number')
     vim.validate('preview.win_config.winhighlight', config.winhighlight, 'string')
     local border = config.border

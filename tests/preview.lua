@@ -74,6 +74,23 @@ local function checkSource()
     api.nvim_set_current_buf(buf)
 end
 
+local function checkScroll(height)
+    ufo.setup({
+        provider_selector = function() return '' end,
+        preview = {win_config = {maxheight = height}, mappings = {jumpBot = 'G'}}
+    })
+    local win = peek(false)
+    vim.cmd('normal G')
+    local top = fn.line('w0', win)
+    assert(top > 1 and api.nvim_win_get_height(win) == height)
+    local pinned = require('ufo.preview.winbar'):validate()
+    assert(pinned == (height > 1), 'pinned header obscured the only preview row')
+    trace(source)
+    local expected = 2 + top + (pinned and 1 or 0)
+    assert(api.nvim_win_get_cursor(source)[1] == expected, 'trace missed the first visible preview line')
+    preview.close()
+end
+
 local function checkReload()
     local path = fn.tempname()
     api.nvim_buf_set_name(buf, path)
@@ -94,6 +111,8 @@ local function run()
     ufo.setup({provider_selector = function() return '' end})
     checkMatches()
     checkSource()
+    checkScroll(4)
+    checkScroll(1)
     checkReload()
     ufo.disable()
 end

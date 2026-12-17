@@ -35,9 +35,9 @@ function WinBar:build()
 end
 
 -- Pin the fold header above the scrolling text once the real first line
--- leaves the viewport. Both would occupy the same row at the top.
+-- leaves the viewport. A single-row preview needs that row for its text.
 function WinBar:update()
-    if self.topline == 1 then
+    if self.topline == 1 or self.height == 1 then
         self:close()
         return
     end
@@ -50,7 +50,7 @@ function WinBar:update()
 end
 
 function WinBar:display()
-    if self.topline == 1 then
+    if self.topline == 1 or self.height == 1 then
         self:close()
         return
     end

@@ -220,7 +220,10 @@ The preview also supports these mouse actions.
 1. `<ScrollWheelUp>` and `<ScrollWheelDown>`: Scroll preview window.
 2. `<2-LeftMouse>`: Same as `trace` action in preview window.
 
-Tracing opens the fold recursively and moves the source cursor to the target line.
+Tracing opens the fold recursively. Press `<CR>` in the preview to jump to
+its cursor, or in the source window to jump to the first visible line below
+the pinned header. Set `preview.win_config.maxheight` to a positive integer.
+A one-row preview omits the pinned header so you can read and trace that row.
 
 ### Commands
 

@@ -80,7 +80,7 @@ function Preview:trace(bufnr)
         fLnum, fWrow = floatwin.topline, 0
         -- The pinned header covers the top row after scrolling. Trace the first
         -- unobscured line when the command came from the source window.
-        if fLnum > 1 then
+        if winbar:validate() then
             fLnum = fLnum + 1
             fWrow = 1
         end
