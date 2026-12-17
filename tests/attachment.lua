@@ -13,10 +13,10 @@ end
 local function checkSubscriptions(buf)
     local original = api.nvim_buf_attach
     local registrations, calls = 0, 0
-    api.nvim_buf_attach = function(id, send, callbacks)
-        if id == buf and callbacks.on_lines then
+    local function countAttachments(id, send, callbacks)
+        local onLines = callbacks.on_lines
+        if id == buf and onLines then
             registrations = registrations + 1
-            local onLines = callbacks.on_lines
             callbacks.on_lines = function(...)
                 calls = calls + 1
                 return onLines(...)
@@ -24,6 +24,7 @@ local function checkSubscriptions(buf)
         end
         return original(id, send, callbacks)
     end
+    api.nvim_buf_attach = countAttachments
 
     local retired = setmetatable({}, {__mode = 'v'})
     ufo.setup(options)
@@ -71,12 +72,13 @@ local function checkCurrent(buf)
     assert(ufo.hasAttached(0) and ufo.hasAttached() and not manager:get(0))
     assert(ufo.disableFold(0) == 'start' and fold.get(buf).status == 'stop')
     assert(ufo.enableFold(0) == 'stop' and fold.get(buf).status == 'start')
-    local notify, message = vim.notify
+    local notify = vim.notify
+    local message
     vim.notify = function(msg) message = msg end
     ufo.inspect(0)
     vim.notify = notify
     assert(message:find('Buffer: ' .. buf, 1, true))
-    local ranges = ufo.getFolds(0, 'indent')
+    local ranges = assert(ufo.getFolds(0, 'indent'))
     assert(ranges[1].startLine == 0 and ranges[1].endLine == 1)
     assert(vim.deep_equal(ranges, ufo.getFolds('indent', 0)))
     assert(ufo.applyFolds(0, ranges) == api.nvim_get_current_win())
@@ -112,13 +114,15 @@ local function checkSparseHeaders(buf)
     local size = fb:lineCount()
     assert(size == 20000 and not next(fb.foldedLines))
     local getLines = api.nvim_buf_get_lines
-    api.nvim_buf_get_lines = function(id, first, last, strict)
+    local function readHeader(id, first, last, strict)
         assert(id ~= buf or last - first == 1, 'reading a header fetched unrelated lines')
         return getLines(id, first, last, strict)
     end
+    api.nvim_buf_get_lines = readHeader
     assert(fb:lines(size)[1] == 'text')
     api.nvim_buf_get_lines = getLines
-    assert(not fb.buf._lines or vim.tbl_count(fb.buf._lines) <= 1)
+    local cache = rawget(fb.buf, '_lines')
+    assert(not cache or vim.tbl_count(cache) <= 1)
     assert(#fb:lines(size - 2, -1) == 3)
 
     -- Move two sparse headers together. Their source and destination keys
