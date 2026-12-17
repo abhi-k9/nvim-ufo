@@ -152,11 +152,22 @@ vim.lsp.config('gopls', {
 vim.lsp.enable('gopls')
 ```
 
-UFO can also use an initialized coc.nvim client. The Tree-sitter
-provider needs a parser and a `queries/<lang>/folds.scm` query on the runtime
-path. UFO retries missing parsers and queries on the next update. Run
-`:UfoEnableFold` to request ranges immediately after installing a parser.
+UFO can also use an initialized coc.nvim client.
 To opt out of provider folding for a filetype, return `''` from the selector.
+
+#### Tree-sitter fold queries
+
+The Tree-sitter provider needs a parser and a folding query. UFO reads
+`queries/<lang>/folds.scm` from the runtime path or a query registered with
+`vim.treesitter.query.set()`. UFO retries missing parsers and queries on the
+next update. Run `:UfoEnableFold` to retry immediately after installation.
+
+**Compatibility note** — Queries that already use `@fold` need no changes.
+If a custom query used another capture to mark a fold, change just that
+capture. For example, replace `(function_declaration) @function` with
+`(function_declaration) @fold` in a Lua folding query. Keep helper captures
+used by predicates or range endpoints. For `#make-range!`, name the range
+`"fold"`, as in `(#make-range! "fold" @_start @_end)`.
 
 ### Configuration options
 
