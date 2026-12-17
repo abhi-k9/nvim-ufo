@@ -43,7 +43,9 @@ Choosing providers                                        *nvim-ufo-providers*
 
 The default order is LSP followed by indentation. The LSP provider uses an
 attached client with folding support. Tree-sitter needs a parser and folding
-queries for the language. The marker provider reads 'foldmarker'.
+queries for the language. UFO reads @fold captures and #make-range! directives
+named "fold". Other captures can supply predicate arguments or endpoints.
+The marker provider reads 'foldmarker'.
 
 If no LSP adapter is ready, UFO tries the next provider immediately. Native
 client attachment and detachment refresh the affected buffer. Starting or

@@ -30,13 +30,16 @@ end
 local function collectFolds(ranges, bufnr, root, query)
     local firstRow, _, lastRow = root:range()
     for pattern, match, metadata in query:iter_matches(root, bufnr, firstRow, lastRow + 1) do
-        -- A repeated capture spans the first through the last matched node.
+        -- Helper captures can span many lines. Leave them available to
+        -- predicates and #make-range! without treating them as folds.
         for id, nodes in pairs(match) do
-            local capture = metadata[id]
-            addFold(ranges, nodes[1], nodes[#nodes], nodes[1]:type(), capture and capture.range)
+            if query.captures[id] == 'fold' then
+                local capture = metadata[id]
+                addFold(ranges, nodes[1], nodes[#nodes], nodes[1]:type(), capture and capture.range)
+            end
         end
         for _, pred in pairs(query.info.patterns[pattern] or {}) do
-            if pred[1] == 'make-range!' and type(pred[2]) == 'string' and #pred == 4 then
+            if pred[1] == 'make-range!' and pred[2] == 'fold' and #pred == 4 then
                 local starts, ends = match[pred[3]], match[pred[4]]
                 if starts and ends then
                     addFold(ranges, starts[1], ends[#ends])

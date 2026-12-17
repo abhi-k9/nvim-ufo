@@ -85,6 +85,15 @@ local function checkTreesitterRange()
     local ranges = assert(ufo.getFolds(buf, 'treesitter'))
     assert(#ranges == 1 and ranges[1].startLine == 0 and ranges[1].endLine == 2,
         'Tree-sitter lost the range between captures')
+    -- Multi-line helper captures can constrain @fold without creating a child.
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'do', '  print(1)', '  print(2)', 'end'})
+    vim.treesitter.query.set('lua', 'folds', [[
+        ((do_statement "do" @_start (block) @_body "end" @_end) @fold
+          (#make-range! "context" @_start @_end))
+    ]])
+    ranges = assert(ufo.getFolds(buf, 'treesitter'))
+    assert(#ranges == 1 and ranges[1].startLine == 0 and ranges[1].endLine == 3,
+        'Tree-sitter turned a helper capture into a fold')
     api.nvim_buf_delete(buf, {force = true})
 end
 
