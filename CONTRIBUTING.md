@@ -132,6 +132,7 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua
 | [lsp.lua](tests/lsp.lua) | Immediate fallback, native client attachment, detachment and Coc readiness |
 | [navigation.lua](tests/navigation.lua) | Fold motions, nested preview navigation, trace and provider ordering |
 | [ownership.lua](tests/ownership.lua) | Cancellation, reconnects and public promise chains |
+| [preview.lua](tests/preview.lua) | Window matches across highlight batches and nested ranges |
 | [promise.lua](tests/promise.lua) | Result delivery, error handling, cycles and native tasks |
 | [scheduling.lua](tests/scheduling.lua) | Initial refresh, rapid buffer switches, fast events and preview cleanup |
 | [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |

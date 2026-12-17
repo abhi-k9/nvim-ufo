@@ -426,9 +426,11 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local function doHighlight(s, e)
         render.mapHighlightLimitByRange(bufnr, floatBufnr, lnum - 1,
             {s - 1, 0}, {e - 1, #text[e - lnum + 1]}, text, self.ns)
-        render.mapMatchByLnum(winid, floatwin.winid, s, e)
     end
 
+    -- Window matches use the full scratch range, even when syntax and
+    -- extmarks are still being copied in batches around the cursor.
+    render.mapMatchByLnum(winid, floatwin.winid, lnum, endLnum)
     local span = 800
     local lower = math.max(lnum, oLnum - span / 2)
     local upper = math.min(endLnum, oLnum + span / 2)

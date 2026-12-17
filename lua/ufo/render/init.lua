@@ -155,12 +155,7 @@ function M.mapHighlightLimitByRange(srcBufnr, dstBufnr, baseRow, startRange, end
     mapInlayMarkers(dstBufnr, baseRow, inlayMarks, ns)
 end
 
-function M.mapMatchByLnum(srcWinid, dstWinid, lnum, endLnum)
-    local res = match.mapHighlightsByLnum(srcWinid, lnum, endLnum)
-    if not vim.tbl_isempty(res) then
-        fn.setmatches(res, dstWinid)
-    end
-end
+M.mapMatchByLnum = match.mapHighlightsByLnum
 
 function M.setVirtText(bufnr, ns, row, col, virtText, opts)
     return extmark.setVirtText(bufnr, ns, row, col, virtText, opts)
