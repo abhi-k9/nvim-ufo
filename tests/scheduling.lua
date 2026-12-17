@@ -52,6 +52,27 @@ local function checkAttachment()
     ufo.disable()
 end
 
+local function checkQueuedEdits()
+    local calls = 0
+    ufo.setup({provider_selector = {function()
+        calls = calls + 1
+        return {}
+    end}})
+    drain()
+    assert(calls == 1)
+    -- A write flushes the timer, but its callback still needs an editor turn.
+    api.nvim_exec_autocmds('BufWritePost', {buffer = buf})
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 1}})
+    drain()
+    assert(calls == 1 and vim.fn.foldlevel(2) == 1, 'a queued write superseded explicit folds')
+
+    api.nvim_exec_autocmds('BufWritePost', {buffer = buf})
+    api.nvim_exec_autocmds('BufWritePost', {buffer = buf})
+    drain()
+    assert(calls == 2, 'multiple queued writes ran for one buffer')
+    ufo.disable()
+end
+
 local function checkProvider()
     local complete, order = nil, {}
     local function provider()
@@ -118,6 +139,7 @@ local function run()
     vim.wo.foldlevel = 99
     api.nvim_buf_set_lines(buf, 0, -1, false, {'root', '  child', 'end'})
     checkAttachment()
+    checkQueuedEdits()
     checkProvider()
     checkPreview()
     assert(not package.loaded.async and rawget(_G, 'await') == nil)

@@ -158,9 +158,9 @@ Use require('ufo.promise') for callback-based providers. >lua
 applyFolds(bufnr, ranges)
     Apply resolved ranges synchronously to eligible windows showing the
     attached buffer. Returns an updated window ID, or -1 if no window was
-    updated. Applying ranges supersedes outstanding provider requests for
-    this buffer. Later edits can request fresh ranges. Pause automatic
-    updates with :UfoDisableFold to manage ranges yourself.
+    updated. This supersedes queued edits, writes and outstanding provider
+    requests for this buffer. Later edits can request fresh ranges. Pause
+    automatic updates with :UfoDisableFold to manage ranges yourself.
 
 peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
     Return the preview window ID on success, or nil if no preview opens.
