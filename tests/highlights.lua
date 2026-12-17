@@ -2,7 +2,23 @@ local api = vim.api
 local ufo = require('ufo')
 local highlight = require('ufo.highlight')
 
+local function checkWindow()
+    local session = require('ufo.model.window'):new(api.nvim_get_current_win())
+    local original = 'Normal:Search,CursorLine:UfoCursorFoldedLineCustom'
+    vim.wo.winhl = original
+    session:setCursorFoldedLineHighlight()
+    session:clearCursorFoldedLineHighlight()
+    assert(vim.wo.winhl == original, 'removed a similarly named highlight')
+    vim.wo.winhl = ''
+    session:setCursorFoldedLineHighlight()
+    vim.wo.winhl = original
+    session:clearCursorFoldedLineHighlight()
+    assert(vim.wo.winhl == original, 'removed a replacement mapping')
+    vim.wo.winhl = ''
+end
+
 local function run()
+    checkWindow()
     vim.o.termguicolors = true
     api.nvim_set_hl(0, 'UfoTestColor', {fg = 0x001234, bg = 0x005678, ctermfg = 2, ctermbg = 5})
     api.nvim_set_hl(0, 'UfoTestLink', {link = 'UfoTestColor'})

@@ -58,10 +58,13 @@ function Window:removeListOption(optionName, val)
     local winid = self.winid
     ---@type string
     local o = vim.wo[winid][optionName]
-    local s, e = o:find(val, 1, true)
+    -- A user group can start with the entire UFO group name. Only
+    -- remove a complete comma-delimited mapping, including at either end.
+    local s = (',' .. o .. ','):find(',' .. val .. ',', 1, true)
     if not s then
         return
     end
+    local e = s + #val - 1
     local v = s == 1 and o:sub(e + 2) or o:sub(1, s - 2) .. o:sub(e + 1)
     api.nvim_set_option_value(optionName, v, {scope = 'local', win = winid})
 end
@@ -74,7 +77,7 @@ function Window:appendListOption(optionName, val)
         api.nvim_set_option_value(optionName, val, {scope = 'local', win = winid})
         return
     end
-    if not o:find(val, 1, true) then
+    if not (',' .. o .. ','):find(',' .. val .. ',', 1, true) then
         api.nvim_set_option_value(optionName, o .. ',' .. val,
             {scope = 'local', win = winid})
     end
