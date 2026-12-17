@@ -52,8 +52,20 @@ function Preview:sourceFold()
     end
 end
 
-function Preview:trace(bufnr)
+-- WinEnter can move the cursor, switch buffers or replace the whole peek.
+-- Never continue a mapping or change window options in the new session.
+function Preview:focus(winid)
     local session = self.detachDisposables
+    api.nvim_set_current_win(winid)
+    if self.detachDisposables ~= session then return false end
+    if api.nvim_get_current_win() ~= winid or not self:sourceFold() then
+        self.close()
+        return false
+    end
+    return true
+end
+
+function Preview:trace(bufnr)
     local fb = self:sourceFold()
     if not fb then
         self.close()
@@ -91,13 +103,7 @@ function Preview:trace(bufnr)
         col = floatCursor[2]
     end
     local lnum = self.foldedLnum + fLnum - 1
-    api.nvim_set_current_win(self.winid)
-    -- WinEnter can move the cursor, change buffers or open a new preview.
-    if self.detachDisposables ~= session then return end
-    if api.nvim_get_current_win() ~= self.winid or self:sourceFold() ~= fb then
-        self.close()
-        return
-    end
+    if not self:focus(self.winid) then return end
     local lineSize = fWrow + wrow
     cmd('norm! m`zO')
     api.nvim_win_set_cursor(self.winid, {lnum, 0})
@@ -170,12 +176,7 @@ local function onBufRemap(bufnr, str)
     end
     if str == 'switch' then
         local target = isNormalBuf and floatwin.winid or self.winid
-        api.nvim_set_current_win(target)
-        if self.detachDisposables ~= session then return end
-        if api.nvim_get_current_win() ~= target or not self.validate() then
-            self.close()
-            return
-        end
+        if not self:focus(target) then return end
         vim.wo[floatwin.winid].cursorline = isNormalBuf
         self:toggleCursor()
     elseif str == 'trace' or str == '2click' then
@@ -451,7 +452,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     end)
     -- Focus the preview only after its content, cursor and overlays are ready.
     if enter then
-        api.nvim_set_current_win(floatwin.winid)
+        if not self:focus(floatwin.winid) then return end
         vim.wo.cursorline = true
     end
     self:toggleCursor()

@@ -9,14 +9,14 @@ local function peek(enter)
     ufo.applyFolds(buf, {{startLine = 2, endLine = 2001}, {startLine = 4, endLine = 6}})
     vim.cmd('silent! 3foldclose')
     api.nvim_win_set_cursor(source, {3, 0})
-    return assert(ufo.peekFoldedLinesUnderCursor(enter, false))
+    return ufo.peekFoldedLinesUnderCursor(enter, false)
 end
 
 local function checkMatches()
     fn.matchadd('ErrorMsg', 'line', 9)
     fn.matchaddpos('Search', {1, {3, 2, 4}, 5, 6, 7, 8, 9, 10, 900, 1999, 2003}, 15)
     local original = fn.getmatches(source)
-    local win = peek(true)
+    local win = assert(peek(true))
     assert(vim.wait(1500, function() return not preview.renderTimer end))
     local matches = fn.getmatches(win)
     assert(#matches == 2 and matches[1].pattern == 'line', 'lost a match between highlight batches')
@@ -36,7 +36,12 @@ local function trace(win)
 end
 
 local function checkSource()
-    local win = peek(true)
+    vim.wo.cursorline = false
+    api.nvim_create_autocmd('WinEnter', {once = true, callback = preview.close})
+    assert(not peek(true), 'returned a window that closed during entry')
+    assert(api.nvim_get_current_win() == source and not vim.wo.cursorline)
+
+    local win = assert(peek(true))
     local other = api.nvim_create_buf(true, false)
     api.nvim_buf_set_lines(other, 0, -1, true, {'first', 'second', 'last'})
     api.nvim_win_set_buf(source, other)
@@ -49,7 +54,7 @@ local function checkSource()
     api.nvim_win_set_buf(source, buf)
     api.nvim_buf_delete(other, {force = true})
 
-    win = peek(true)
+    win = assert(peek(true))
     api.nvim_create_autocmd('WinEnter', {
         once = true,
         callback = function() api.nvim_win_set_cursor(source, {1, 0}) end
@@ -59,7 +64,7 @@ local function checkSource()
         'trace overrode a cursor move during WinEnter')
     assert(not api.nvim_win_is_valid(win))
 
-    win = peek(false)
+    win = assert(peek(false))
     vim.cmd('split')
     local split = api.nvim_get_current_win()
     trace(split)
@@ -67,7 +72,7 @@ local function checkSource()
     assert(fn.foldclosed(3) == 3)
     api.nvim_win_close(split, true)
 
-    win = peek(false)
+    win = assert(peek(false))
     vim.cmd('hide enew')
     assert(vim.wait(1000, function() return not api.nvim_win_is_valid(win) end),
         'a hidden source kept the preview and its mappings')
@@ -79,7 +84,7 @@ local function checkScroll(height)
         provider_selector = function() return '' end,
         preview = {win_config = {maxheight = height}, mappings = {jumpBot = 'G'}}
     })
-    local win = peek(false)
+    local win = assert(peek(false))
     vim.cmd('normal G')
     local top = fn.line('w0', win)
     assert(top > 1 and api.nvim_win_get_height(win) == height)
@@ -95,7 +100,7 @@ local function checkReload()
     local path = fn.tempname()
     api.nvim_buf_set_name(buf, path)
     fn.writefile({'new contents'}, path)
-    local win = peek(false)
+    local win = assert(peek(false))
     vim.cmd('edit!')
     fn.delete(path)
     assert(vim.wait(1000, function() return not api.nvim_win_is_valid(win) end),
