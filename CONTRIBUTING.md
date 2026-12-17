@@ -22,6 +22,20 @@ This loads the checkout directly through Neovim's `runtimepath`. In that session
 
 Run `:UfoInspect` and look for `Selected provider: indent`. At the function header, press `zc` to close it, then `zo` to open it. The indentation provider makes this example work without a parser or language server. Restart the session after editing a module so Lua loads your changes.
 
+## Format a change
+
+Follow [.editorconfig](.editorconfig) and nearby code. Use four spaces,
+single quotes where practical and compact tables such as `{bufnr = buf}`.
+[.stylua.toml](.stylua.toml) gives StyLua the LuaJIT syntax, quoting and
+indentation settings explicitly. It preserves existing one-line statements
+and optional call parentheses.
+
+Use `stylua --check --verify path/to/file.lua` to review suggestions
+(tested with StyLua 2.7.0). StyLua does not implement the EditorConfig
+setting for compact tables. It also changes wrapping and trailing commas.
+Keep unrelated lines intact and check the patch with `git diff --check`.
+A whole-tree StyLua check is advisory.
+
 ## Follow an edit through the plugin
 
 1. [The public API](lua/ufo.lua) passes setup options to [the configuration module](lua/ufo/config.lua). [Startup](lua/ufo/main.lua) registers editor events and their listeners before [the buffer manager](lua/ufo/bufmanager.lua) attaches buffers already on screen.
