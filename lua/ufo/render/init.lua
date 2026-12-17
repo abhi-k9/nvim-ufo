@@ -247,9 +247,28 @@ function M.captureVirtText(bufnr, text, lnum, syntax, namespaces, concealLevel)
     return virtText, decorations
 end
 
----Prefer use nvim_buf_set_extmark rather than matchaddpos, only use matchaddpos if buffer is shared
----with multiple windows in current tabpage.
----Check out https://github.com/neovim/neovim/issues/20208 for detail.
+local highlights = {}
+
+local function expire(timer)
+    -- Closing the timer cannot retract a callback already on the editor
+    -- queue. Release the IDs once, before a later setup can reuse them.
+    local item = highlights[timer]
+    if not item then return end
+    highlights[timer] = nil
+    if not timer:is_closing() then timer:close() end
+    item.clear()
+end
+
+function M.clearOpenFoldHighlights(bufnr, winid)
+    for timer, item in pairs(highlights) do
+        if (not bufnr or item.bufnr == bufnr) and (not winid or item.winid == winid) then
+            expire(timer)
+        end
+    end
+end
+
+---Use a window-local match for a shared buffer so opening a fold in
+---one split does not highlight the same rows in every other split.
 ---@param handle number
 ---@param hlGroup string
 ---@param ns number
@@ -265,27 +284,18 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
     vim.validate('finish', finish, 'number')
     vim.validate('delay', delay, 'number', true)
     vim.validate('shared', shared, 'boolean', true)
-    local ids = {}
     local clearHighlight
     if shared then
-        local prior = 10
-        local l = {}
+        local rows = {}
         for i = start, finish do
-            table.insert(l, {i})
-            if i % 8 == 0 then
-                table.insert(ids, fn.matchaddpos(hlGroup, l, prior))
-                l = {}
-            end
+            table.insert(rows, {i})
         end
-        if #l > 0 then
-            table.insert(ids, fn.matchaddpos(hlGroup, l, prior))
-        end
+        local id = fn.matchaddpos(hlGroup, rows, 10, -1, {window = handle})
         clearHighlight = function()
-            for _, id in ipairs(ids) do
-                pcall(fn.matchdelete, id, handle)
-            end
+            pcall(fn.matchdelete, id, handle)
         end
     else
+        local ids = {}
         local o = {hl_group = hlGroup}
         for i = start, finish do
             local row, col = i - 1, 0
@@ -299,7 +309,13 @@ function M.highlightLinesWithTimeout(handle, hlGroup, ns, start, finish, delay, 
             end
         end
     end
-    vim.defer_fn(clearHighlight, delay or 300)
+    local timer
+    timer = vim.defer_fn(function() expire(timer) end, delay or 300)
+    highlights[timer] = {
+        bufnr = shared and api.nvim_win_get_buf(handle) or handle,
+        winid = shared and handle or nil,
+        clear = clearHighlight
+    }
 end
 
 return M

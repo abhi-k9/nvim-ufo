@@ -354,6 +354,7 @@ function Decorator:initialize(namespace)
     table.insert(self.disposables, disposable:create(function()
         self.initialized = false
         debounced:cancel()
+        render.clearOpenFoldHighlights()
         api.nvim_set_decoration_provider(namespace, {})
         -- Buffer numbers can have gaps after a detach.
         for bufnr in pairs(fold.buffers()) do
@@ -396,9 +397,12 @@ function Decorator:initialize(namespace)
         end
     })
     event:on('WinClosed', function(winid)
+        render.clearOpenFoldHighlights(nil, winid)
         self.winSessions[winid] = nil
     end, self.disposables)
+    event:on('BufReload', render.clearOpenFoldHighlights, self.disposables)
     event:on('BufDetach', function(bufnr)
+        render.clearOpenFoldHighlights(bufnr)
         self:resetCursorFoldedLineHighlightByBuf(bufnr)
         self.virtTextHandlers[bufnr] = nil
         -- onWin skips detached buffers, so a subsequent redraw may never
