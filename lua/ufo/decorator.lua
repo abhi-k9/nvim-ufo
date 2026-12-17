@@ -223,7 +223,7 @@ end
 
 function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
     local wses = self.winSessions[winid]
-    if not wses then
+    if not wses or not wses.foldbuffer then
         return {}
     end
     local bufnr, fb = wses.bufnr, wses.foldbuffer
@@ -401,6 +401,16 @@ function Decorator:initialize(namespace)
     event:on('BufDetach', function(bufnr)
         self:resetCursorFoldedLineHighlightByBuf(bufnr)
         self.virtTextHandlers[bufnr] = nil
+        -- onWin skips detached buffers, so a subsequent redraw may never
+        -- replace the session holding this model and its rendered headers.
+        for winid, session in pairs(self.winSessions) do
+            if session.bufnr == bufnr then
+                self.winSessions[winid] = nil
+                if collection then
+                    collection[winid] = nil
+                end
+            end
+        end
     end, self.disposables)
     return self
 end

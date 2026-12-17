@@ -25,6 +25,12 @@ local function createEvents()
             event:emit(ev.event, ev.buf)
         end
     })
+    api.nvim_create_autocmd('BufWipeout', {
+        group = gid,
+        callback = function(ev)
+            bufmanager:onWipeout(ev.buf)
+        end
+    })
     api.nvim_create_autocmd({'LspAttach', 'LspDetach'}, {
         group = gid,
         callback = function(ev)

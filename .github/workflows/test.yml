@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
           path: deps/base
-      - name: Measure post-edit fold application
+      - name: Measure buffer attachment and folding
         if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.neovim == 'v0.13.0'
         run: |
           nvim --version | head -3
@@ -102,6 +102,7 @@ jobs:
             if [[ "$plugin" == deps/base ]]; then
               runtime+=" rtp^=deps/promise-async"
             fi
+            nvim --headless -u NONE -i NONE --cmd "$runtime" -c 'luafile benchmarks/attachment.lua'
             nvim --headless -u NONE -i NONE --cmd "$runtime" -c 'luafile benchmarks/split-folds.lua'
             nvim --headless -u NONE -i NONE --cmd "$runtime" -c 'luafile benchmarks/provider.lua'
           done

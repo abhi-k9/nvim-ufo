@@ -5,6 +5,14 @@ local api = vim.api
 ---@class Ufo
 local M = {}
 
+-- Resolve Neovim's current-buffer handle before indexing state or queuing work.
+local function bufferNumber(bufnr)
+    if bufnr == nil or bufnr == 0 then
+        return api.nvim_get_current_buf()
+    end
+    return bufnr
+end
+
 ---Preview the closed fold under the cursor. Moving the cursor in the source window closes the preview.
 ---@param enter? boolean enter the floating window, default value is false
 ---@param nextLineIncluded? boolean Include a trailing context line for non-comment previews (default true).
@@ -57,7 +65,7 @@ end
 ---Inspect ufo information by bufnr
 ---@param bufnr? number buffer number, current buffer by default
 function M.inspect(bufnr)
-    bufnr = bufnr or api.nvim_get_current_buf()
+    bufnr = bufferNumber(bufnr)
     local msg = require('ufo.main').inspectBuf(bufnr)
     if not msg then
         vim.notify(('Buffer %d has not been attached.'):format(bufnr), vim.log.levels.ERROR)
@@ -80,33 +88,33 @@ end
 ---@param bufnr? number buffer number, current buffer by default
 ---@return boolean
 function M.hasAttached(bufnr)
-    return require('ufo.main').hasAttached(bufnr)
+    return require('ufo.main').hasAttached(bufferNumber(bufnr))
 end
 
 ---Attach bufnr to enable all features
 ---@param bufnr? number buffer number, current buffer by default
 function M.attach(bufnr)
-    require('ufo.main').attach(bufnr)
+    require('ufo.main').attach(bufferNumber(bufnr))
 end
 
 ---Detach bufnr to disable all features
 ---@param bufnr? number buffer number, current buffer by default
 function M.detach(bufnr)
-    require('ufo.main').detach(bufnr)
+    require('ufo.main').detach(bufferNumber(bufnr))
 end
 
 ---Resume provider updates and request fresh ranges for this buffer.
 ---@param bufnr? number buffer number, current buffer by default
 ---@return string previousStatus Previous fold status, or an empty string if unattached.
 function M.enableFold(bufnr)
-    return require('ufo.main').enableFold(bufnr)
+    return require('ufo.main').enableFold(bufferNumber(bufnr))
 end
 
 ---Pause provider updates while keeping the buffer attached.
 ---@param bufnr? number buffer number, current buffer by default
 ---@return string previousStatus Previous fold status, or an empty string if unattached.
 function M.disableFold(bufnr)
-    return require('ufo.main').disableFold(bufnr)
+    return require('ufo.main').disableFold(bufferNumber(bufnr))
 end
 
 ---Request ranges from a single built-in provider for an attached buffer.
@@ -121,7 +129,7 @@ function M.getFolds(bufnr, providerName)
         bufnr, providerName = providerName, bufnr
     end
     local func = require('ufo.provider'):getFunction(providerName)
-    local result = func(bufnr)
+    local result = func(bufferNumber(bufnr))
 
     -- Older callers can check for the exact promise-async type. Adapt only
     -- their public LSP results and only if they already loaded the library.
@@ -142,7 +150,7 @@ end
 function M.applyFolds(bufnr, ranges)
     vim.validate('bufnr', bufnr, 'number', true)
     vim.validate('ranges', ranges, 'table')
-    return require('ufo.fold').apply(bufnr, ranges, true)
+    return require('ufo.fold').apply(bufferNumber(bufnr), ranges, true)
 end
 
 ---Replace the configuration and restart UFO. Omitted options regain their defaults.
@@ -183,7 +191,7 @@ end
 function M.setFoldVirtTextHandler(bufnr, handler)
     vim.validate('bufnr', bufnr, 'number', true)
     vim.validate('handler', handler, 'function')
-    require('ufo.decorator'):setVirtTextHandler(bufnr, handler)
+    require('ufo.decorator'):setVirtTextHandler(bufferNumber(bufnr), handler)
 end
 
 return M

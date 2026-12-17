@@ -25,10 +25,30 @@ Run `:UfoInspect` and look for `Selected provider: indent`. At the function head
 ## Follow an edit through the plugin
 
 1. [The public API](lua/ufo.lua) passes setup options to [the configuration module](lua/ufo/config.lua). [Startup](lua/ufo/main.lua) registers editor events and their listeners before [the buffer manager](lua/ufo/bufmanager.lua) attaches buffers already on screen.
-2. [The buffer model](lua/ufo/model/buffer.lua) receives Neovim's `on_lines` callback. It updates its line cache and sends `BufLinesChanged` to consumers such as the [indent provider](lua/ufo/provider/indent.lua). Separately, the editor's `TextChanged` event schedules [Fold.update](lua/ufo/fold/init.lua), which groups rapid edits into one request.
+2. [The buffer model](lua/ufo/model/buffer.lua) receives Neovim's `on_lines` callback. It records the changedtick and sends `BufLinesChanged` to consumers such as the [indent provider](lua/ufo/provider/indent.lua). Separately, the editor's `TextChanged` event schedules [Fold.update](lua/ufo/fold/init.lua), which groups rapid edits into one request.
 3. [The provider chain](lua/ufo/provider/init.lua) accepts ranges, a promise or a Neovim 0.13+ task. A provider can return `{}` to clear its folds or signal `UfoFallbackException` to try the next provider. Before applying a response, `Fold.update` checks the request identity, buffer identity, filetype, buftype and changedtick. A late response must never overwrite a newer request or an explicit `applyFolds()` call.
 4. [The fold manager](lua/ufo/fold/manager.lua) stores the provider result on the buffer, then visits eligible windows. Two splits can have different folds closed over the same text. Row insertions and deletions move each distinct snapshot of previously applied ranges. Matching those bounds against the window distinguishes provider folds from manual folds. The manager recovers each window's closed ranges before [the driver](lua/ufo/fold/driver.lua) rebuilds its manual folds. A buffer extmark can track a closed header across edits, but it has only one endpoint per header and is shared by every split.
 5. On redraw, [the decorator](lua/ufo/decorator.lua) finds visible fold headers. [The renderer](lua/ufo/render/init.lua) combines highlights and inline text into the chunks shown on a closed fold. After redraw, compare the visible headers' captured highlights and inline text with live extmarks. IDs alone cannot detect in-place changes. For a peek, [the preview](lua/ufo/preview/init.lua) owns the scratch buffers and temporary mappings until the session closes. Trace translates the selected scratch line back to its source line.
+
+### Buffer ownership and memory
+
+Neovim holds the callbacks registered by `nvim_buf_attach` until unload or
+until a callback returns true. UFO looks up the current model by buffer
+number. Detach releases that model immediately. If the buffer is reattached
+before the next edit, the existing subscription serves the new model. If it
+stays detached, the next edit retires the subscription without sending an
+event. A real wipe also drops the explicit detach flag after the editor
+invalidates the handle. A rename can fire the same event with a valid handle.
+
+Previously, each dormant callback kept a full text-slot array until the next
+edit or unload. That retention was temporary. Explicit detach flags for
+wiped buffers could survive for the entire manager session.
+
+The buffer now reads requested spans directly from Neovim. Only providers
+that scan a buffer build their own per-line results. Closed headers use a
+sparse table. After a row change, move the surviving keys to match the
+extmarks Neovim has already moved. Use `pairs` to visit these headers because
+the first closed fold can be anywhere in the buffer.
 
 ## Trace asynchronous work
 
@@ -91,6 +111,7 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua
 
 | Suite | Start here when changing |
 | --- | --- |
+| [attachment.lua](tests/attachment.lua) | Callback ownership, sparse headers, reloads, explicit detach and buffer handle zero |
 | [folding.lua](tests/folding.lua) | Asynchronous updates, fallback, empty results and fold text rendering |
 | [highlights.lua](tests/highlights.lua) | Linked groups, RGB and terminal colors, language-specific captures |
 | [lifecycle.lua](tests/lifecycle.lua) | Preview ownership, local mappings, window options, inlay hints and setup reloads |
@@ -126,12 +147,14 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=../promise-async' -c 'lua
 
 Run each benchmark in a fresh process. Keep timing results separate from suite outcomes.
 
+- [attachment.lua](benchmarks/attachment.lua) measures 36 detach/attach, disable/enable and setup cycles on 20,000 lines, then a 300,000-line buffer with providers disabled. It drains scheduled refreshes and forces two full collections before each snapshot. The JSON includes Lua heap and process RSS in KiB, synchronous setup, mean cycle and first-edit times in microseconds, registrations and first-edit callbacks. RSS includes Neovim's text storage and allocator overhead. Compare the change from each workload's own baseline.
 - [split-folds.lua](benchmarks/split-folds.lua) measures dense and sparse buffers. Each result is the median of 101 samples after 20 warm-ups. The apply-only cases edit a character before timing. Two-window cases also close alternating folds in each split. The row-shift case includes the insertion or deletion above the folds so the measurement covers `on_lines` and application.
 - [provider.lua](benchmarks/provider.lua) measures elapsed time from setup to the first rendered header without a language server. It then reports the median of three updates through redraw. Calling `Fold.update` directly excludes the edit debounce.
 
 On PRs, the Linux 0.13.0 job in the [workflow](.github/workflows/test.yml) runs the candidate's benchmark scripts against both revisions with the same Neovim. Only the base gets the pinned external library on its runtime path so older revisions still load. The order is ABBA then BAAB, with A for the PR base and B for the candidate. Compare the four per-revision medians for each workload on the same runner. No timing threshold determines success.
 
 ```sh
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/attachment.lua'
 nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/split-folds.lua'
 nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile benchmarks/provider.lua'
 ```

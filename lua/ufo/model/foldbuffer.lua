@@ -13,7 +13,7 @@ local render = require('ufo.render')
 ---@field version number Buffer changedtick for foldRanges.
 ---@field currentRequest? table
 ---@field foldRanges UfoFoldingRange[]
----@field foldedLines table<number, UfoFoldedLine|boolean> A list of UfoFoldedLine or boolean
+---@field foldedLines table<number, UfoFoldedLine> Only closed headers, keyed by one-based line.
 ---@field foldedLineCount number
 ---@field providers table
 ---@field windowRanges table<number, UfoFoldingRange[]> Last provider ranges applied in each visible window, keyed by winid.
@@ -98,9 +98,6 @@ end
 function FoldBuffer:resetFoldedLines(clear)
     self.foldedLines = {}
     self.foldedLineCount = 0
-    for _ = 1, self:lineCount() do
-        table.insert(self.foldedLines, false)
-    end
     if clear then
         pcall(api.nvim_buf_clear_namespace, self.bufnr, self.ns, 0, -1)
     end
@@ -188,7 +185,16 @@ function FoldBuffer:handleFoldedLinesChanged(first, last, lastUpdated)
             end)
         end
     end
-    self.foldedLines = self.buf:handleLinesChanged(self.foldedLines, first, last, lastUpdated)
+    local delta = lastUpdated - last
+    if delta ~= 0 and self.foldedLineCount > 0 then
+        -- Neovim moved the extmarks. Reindex the surviving headers without
+        -- overwriting a destination that still holds another closed fold.
+        local moved = {}
+        for lnum, fl in pairs(self.foldedLines) do
+            moved[lnum > last and lnum + delta or lnum] = fl
+        end
+        self.foldedLines = moved
+    end
 end
 
 ---
@@ -218,8 +224,8 @@ end
 ---
 ---@param winid number
 function FoldBuffer:syncFoldedLines(winid)
-    for lnum, fl in ipairs(self.foldedLines) do
-        if fl and utils.foldClosed(winid, lnum) == -1 then
+    for lnum in pairs(self.foldedLines) do
+        if utils.foldClosed(winid, lnum) == -1 then
             self:openFold(lnum)
         end
     end
@@ -252,7 +258,7 @@ function FoldBuffer:openFold(lnum)
     end
     fl:deleteExtmark()
     self.foldedLineCount = self.foldedLineCount - 1
-    self.foldedLines[lnum] = false
+    self.foldedLines[lnum] = nil
     return true
 end
 
@@ -270,9 +276,6 @@ function FoldBuffer:closeFold(lnum, endLnum, virtText, decorations)
     end
     local fl = self.foldedLines[lnum]
     if not fl then
-        if self.foldedLineCount == 0 and lineCount ~= #self.foldedLines then
-            self:resetFoldedLines()
-        end
         fl = foldedline:new(self.bufnr, self.ns)
         self.foldedLineCount = self.foldedLineCount + 1
         self.foldedLines[lnum] = fl
