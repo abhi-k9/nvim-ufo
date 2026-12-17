@@ -170,6 +170,9 @@ peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
     line if available, except for comment folds. Pass false as the second
     argument to omit that line. Closing the preview releases its anonymous
     buffers and restores local mappings that still belong to UFO.
+    Editing, reloading or replacing the source buffer dismisses the preview.
+    Trace checks the original window, cursor and closed fold again after
+    switching focus, so a WinEnter handler can redirect the cursor safely.
 
 closeFoldsWith([level])
     Close folds deeper than level while preserving 'foldlevel'. A mapping

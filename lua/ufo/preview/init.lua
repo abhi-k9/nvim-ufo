@@ -23,6 +23,8 @@ local highlight = require('ufo.highlight')
 ---@field lnum number
 ---@field col number
 ---@field topline number
+---@field sourceFoldLnum number
+---@field sourceTick number
 ---@field foldedLnum number
 ---@field foldedEndLnum number
 ---@field renderTimer? uv.uv_timer_t
@@ -32,9 +34,28 @@ local highlight = require('ufo.highlight')
 ---@field keyMessages table<string, string>
 local Preview = {}
 
-function Preview:trace(bufnr)
+local function showsSource(winid, bufnr)
+    return utils.isWinValid(winid) and api.nvim_win_get_buf(winid) == bufnr
+end
+
+-- A hidden buffer can stay attached after its window switches buffers.
+-- A trace also needs the original cursor and closed fold to still be there.
+function Preview:sourceFold()
     local fb = fold.get(self.bufnr)
-    if not fb or fb:changedtick() ~= self.sourceTick then
+    if not fb or fb:changedtick() ~= self.sourceTick or not self.validate() then
+        return
+    end
+    local cursor = api.nvim_win_get_cursor(self.winid)
+    if cursor[1] == self.lnum and cursor[2] == self.col
+        and utils.foldClosed(self.winid, self.sourceFoldLnum) == self.sourceFoldLnum then
+        return fb
+    end
+end
+
+function Preview:trace(bufnr)
+    local session = self.detachDisposables
+    local fb = self:sourceFold()
+    if not fb then
         self.close()
         return
     end
@@ -71,6 +92,12 @@ function Preview:trace(bufnr)
     end
     local lnum = self.foldedLnum + fLnum - 1
     api.nvim_set_current_win(self.winid)
+    -- WinEnter can move the cursor, change buffers or open a new preview.
+    if self.detachDisposables ~= session then return end
+    if api.nvim_get_current_win() ~= self.winid or self:sourceFold() ~= fb then
+        self.close()
+        return
+    end
     local lineSize = fWrow + wrow
     cmd('norm! m`zO')
     api.nvim_win_set_cursor(self.winid, {lnum, 0})
@@ -133,14 +160,23 @@ local function onBufRemap(bufnr, str)
     local self = Preview
     local session = self.detachDisposables
     local isNormalBuf = bufnr == self.bufnr
-    if str == 'switch' then
-        if isNormalBuf then
-            api.nvim_set_current_win(floatwin.winid)
-            vim.wo.cul = true
-        else
-            vim.wo.cul = false
-            api.nvim_set_current_win(self.winid)
+    -- Source mappings are buffer-local and can fire from a different split.
+    if str ~= 'onKey' and str ~= 'wheelUp' and str ~= 'wheelDown' then
+        local owner = isNormalBuf and self.winid or floatwin.winid
+        if api.nvim_get_current_win() ~= owner or not self.validate() then
+            self.close()
+            return
         end
+    end
+    if str == 'switch' then
+        local target = isNormalBuf and floatwin.winid or self.winid
+        api.nvim_set_current_win(target)
+        if self.detachDisposables ~= session then return end
+        if api.nvim_get_current_win() ~= target or not self.validate() then
+            self.close()
+            return
+        end
+        vim.wo[floatwin.winid].cursorline = isNormalBuf
         self:toggleCursor()
     elseif str == 'trace' or str == '2click' then
         self:trace(bufnr)
@@ -209,8 +245,13 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     end, disposables)
     -- Buffer callbacks run under textlock. Close on the next turn and let
     -- pending batches reject the changed source tick in the meantime.
-    event:on('BufLinesChanged', function(buf)
+    local function sourceChanged(buf)
         if buf == bufnr then closeLater() end
+    end
+    event:on('BufLinesChanged', sourceChanged, disposables)
+    event:on('BufReload', sourceChanged, disposables)
+    event:on('BufWinEnter', function()
+        if not showsSource(winid, bufnr) then closeLater() end
     end, disposables)
     event:on('OnBufRemap', onBufRemap, disposables)
     event:emit('SetOpenFoldHl', false)
@@ -337,11 +378,8 @@ local function ancestors(ranges, selected)
 end
 
 function Preview:navigateFold(parent)
-    if not self.validate() then
-        return
-    end
-    local fb = fold.get(self.bufnr)
-    if not fb or fb:changedtick() ~= self.sourceTick then
+    local fb = self:sourceFold()
+    if not fb then
         self.close()
         return
     end
@@ -446,7 +484,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
             timer = vim.defer_fn(function()
                 if self.renderTimer ~= timer then return end
                 self.renderTimer = nil
-                if self.validate() and utils.isWinValid(winid) and self.sourceTick == fb:changedtick() then
+                if self.validate() and self.sourceTick == fb:changedtick() then
                     renderSpan(last + 1, finish)
                 end
             end, 30)
@@ -465,7 +503,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
 end
 
 function Preview.validate()
-    local res = floatwin:validate()
+    local res = showsSource(Preview.winid, Preview.bufnr) and floatwin:validate()
     if floatwin.showScrollBar then
         res = res and scrollbar:validate()
     end
@@ -478,22 +516,15 @@ end
 
 function Preview:afterKey()
     local winid = api.nvim_get_current_win()
-    if floatwin.winid == winid then
+    if not self:sourceFold() then
+        self.close()
+    elseif floatwin.winid == winid then
         self:viewChanged()
-        return
-    end
-    if winid == self.winid then
-        local view = utils.saveView(winid)
-        if self.lnum ~= view.lnum or
-            self.col ~= view.col then
-            self.close()
-        elseif self.sourceFoldLnum ~= utils.foldClosed(self.winid, self.sourceFoldLnum) then
-            self.close()
-        elseif self.topline ~= view.topline then
-            if floatwin:validate() then
-                self:display()
-                self.topline = view.topline
-            end
+    elseif winid == self.winid then
+        local topline = utils.saveView(winid).topline
+        if self.topline ~= topline then
+            self:display()
+            self.topline = topline
         end
     else
         self.close()

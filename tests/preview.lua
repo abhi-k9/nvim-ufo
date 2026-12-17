@@ -31,6 +31,61 @@ local function checkMatches()
     fn.clearmatches(source)
 end
 
+local function trace(win)
+    require('ufo.lib.event'):emit('OnBufRemap', api.nvim_win_get_buf(win), 'trace')
+end
+
+local function checkSource()
+    local win = peek(true)
+    local other = api.nvim_create_buf(true, false)
+    api.nvim_buf_set_lines(other, 0, -1, true, {'first', 'second', 'last'})
+    api.nvim_win_set_buf(source, other)
+    api.nvim_win_call(source, function() vim.cmd('1,3fold') end)
+    api.nvim_win_set_cursor(source, {1, 0})
+    -- The trace mapping can run before deferred teardown.
+    trace(win)
+    assert(not api.nvim_win_is_valid(win), 'trace kept a preview of a replaced source')
+    assert(api.nvim_win_get_cursor(source)[1] == 1 and fn.foldclosed(1) == 1, 'changed an unrelated buffer')
+    api.nvim_win_set_buf(source, buf)
+    api.nvim_buf_delete(other, {force = true})
+
+    win = peek(true)
+    api.nvim_create_autocmd('WinEnter', {
+        once = true,
+        callback = function() api.nvim_win_set_cursor(source, {1, 0}) end
+    })
+    trace(win)
+    assert(api.nvim_win_get_cursor(source)[1] == 1 and fn.foldclosed(3) == 3,
+        'trace overrode a cursor move during WinEnter')
+    assert(not api.nvim_win_is_valid(win))
+
+    win = peek(false)
+    vim.cmd('split')
+    local split = api.nvim_get_current_win()
+    trace(split)
+    assert(api.nvim_get_current_win() == split and not api.nvim_win_is_valid(win))
+    assert(fn.foldclosed(3) == 3)
+    api.nvim_win_close(split, true)
+
+    win = peek(false)
+    vim.cmd('hide enew')
+    assert(vim.wait(1000, function() return not api.nvim_win_is_valid(win) end),
+        'a hidden source kept the preview and its mappings')
+    api.nvim_set_current_buf(buf)
+end
+
+local function checkReload()
+    local path = fn.tempname()
+    api.nvim_buf_set_name(buf, path)
+    fn.writefile({'new contents'}, path)
+    local win = peek(false)
+    vim.cmd('edit!')
+    fn.delete(path)
+    assert(vim.wait(1000, function() return not api.nvim_win_is_valid(win) end),
+        'reload kept a stale preview')
+    assert(fn.maparg('q', 'n') == '')
+end
+
 local function run()
     local lines = {}
     for i = 1, 2003 do lines[i] = 'line ' .. i end
@@ -38,6 +93,8 @@ local function run()
     vim.wo.foldlevel = 99
     ufo.setup({provider_selector = function() return '' end})
     checkMatches()
+    checkSource()
+    checkReload()
     ufo.disable()
 end
 
