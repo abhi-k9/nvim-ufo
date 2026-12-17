@@ -22,6 +22,20 @@ This loads the checkout directly through Neovim's `runtimepath`. In that session
 
 Run `:UfoInspect` and look for `Selected provider: indent`. At the function header, press `zc` to close it, then `zo` to open it. The indentation provider makes this example work without a parser or language server. Restart the session after editing a module so Lua loads your changes.
 
+## Format a change
+
+Follow [.editorconfig](.editorconfig) and nearby code. Use four spaces,
+single quotes where practical and compact tables such as `{bufnr = buf}`.
+[.stylua.toml](.stylua.toml) gives StyLua the LuaJIT syntax, quoting and
+indentation settings explicitly. It preserves existing one-line statements
+and optional call parentheses.
+
+Use `stylua --check --verify path/to/file.lua` to review suggestions
+(tested with StyLua 2.7.0). StyLua does not implement the EditorConfig
+setting for compact tables. It also changes wrapping and trailing commas.
+Keep unrelated lines intact and check the patch with `git diff --check`.
+A whole-tree StyLua check is advisory.
+
 ## Follow an edit through the plugin
 
 1. [The public API](lua/ufo.lua) passes setup options to [the configuration module](lua/ufo/config.lua). [Startup](lua/ufo/main.lua) registers editor events and their listeners before [the buffer manager](lua/ufo/bufmanager.lua) attaches buffers already on screen.
@@ -58,15 +72,32 @@ choose marker or diff folding. On the next editor turn it checks the token
 and looks for an eligible window. If the buffer was hidden in the meantime,
 `BufWinEnter` retries when the buffer becomes visible.
 
-A preview owns its highlight timer. Closing
-a timer cannot retract an already scheduled callback, so check its identity
-again before using a buffer or a window. Use `vim.schedule` to leave a
-textlocked event and `vim.defer_fn` for a one-shot delay.
+An edit waiting on the shared debounce timer has a separate per-buffer
+ticket. This lets typing coalesce while a request is in flight. A write
+flushes the timer into the editor queue. Check the ticket again there
+because `applyFolds()` or another write can run before delivery.
 
 `FoldBuffer:cancelRequest()` invalidates the token before asking the native
 LSP client to cancel. Clients can reply during cancellation or never reply.
 Settle the local request once in either case. Custom providers and Coc need
 no cancellation API. Their old results cannot start fallback or update folds.
+
+### Preview and highlight lifetimes
+
+A preview belongs to the source window, buffer, cursor and closed fold.
+The displayed child can have different bounds. Recheck the source after
+changing focus because `WinEnter` can close or replace the session. Buffer
+callbacks can run under textlock, so schedule cleanup and check the session
+again before touching its windows.
+
+Copy window matches once per displayed range. Each positional match uses
+the first displayed line as its origin. Only syntax and extmark rendering
+use smaller batches around the preview cursor.
+
+Closing a timer cannot retract a callback already on the editor queue.
+The preview checks its current render timer before continuing a batch.
+Temporary open-fold highlights have independent timers. Remove each timer
+from the registry before clearing its extmark or window match IDs.
 
 ### Follow a provider result
 
@@ -113,11 +144,12 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua
 | --- | --- |
 | [attachment.lua](tests/attachment.lua) | Callback ownership, sparse headers, reloads, explicit detach and buffer handle zero |
 | [folding.lua](tests/folding.lua) | Asynchronous updates, fallback, empty results and fold text rendering |
-| [highlights.lua](tests/highlights.lua) | Linked groups, RGB and terminal colors, language-specific captures |
+| [highlights.lua](tests/highlights.lua) | Cursor and timer cleanup, linked groups, terminal colors and language-specific captures |
 | [lifecycle.lua](tests/lifecycle.lua) | Preview ownership, local mappings, window options, inlay hints and setup reloads |
 | [lsp.lua](tests/lsp.lua) | Immediate fallback, native client attachment, detachment and Coc readiness |
 | [navigation.lua](tests/navigation.lua) | Fold motions, nested preview navigation, trace and provider ordering |
 | [ownership.lua](tests/ownership.lua) | Cancellation, reconnects and public promise chains |
+| [preview.lua](tests/preview.lua) | Batched highlights, nested ranges, trace ownership and source reloads |
 | [promise.lua](tests/promise.lua) | Result delivery, error handling, cycles and native tasks |
 | [scheduling.lua](tests/scheduling.lua) | Initial refresh, rapid buffer switches, fast events and preview cleanup |
 | [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |
@@ -130,6 +162,13 @@ for suite in tests/*.lua; do
   nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite" || exit 1
 done
 ```
+
+### Static checks
+
+Run `make lint` with `lua-language-server` on your PATH. The Makefile
+expects Neovim's runtime Lua files under `$HOME/.local/share/nvim/runtime/lua`.
+For a release archive, use a disposable home with
+`$HOME/.local/share/nvim` linked to its `share/nvim` directory.
 
 ### Optional compatibility check
 

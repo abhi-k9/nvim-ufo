@@ -108,6 +108,7 @@ function Fold.update(bufnr)
     if not fb or fb.status == 'stop' then
         return promise.resolve()
     end
+    fb.queuedUpdate = nil
     if manager:isFoldMethodsDisabled(fb) then
         fb:cancelRequest()
         fb.selectedProvider = nil
@@ -203,9 +204,11 @@ end
 
 updateFoldDebounced = (function()
     local lastBufnr
-    debounced = require('ufo.lib.debounce')(function(bufnr, fb)
-        -- A queued edit belongs to the attachment that scheduled it.
-        if manager:get(bufnr) == fb then
+    debounced = require('ufo.lib.debounce')(function(bufnr, ticket)
+        -- flush() schedules delivery. A later write or explicit apply can
+        -- supersede it even after the timer has closed.
+        local fb = manager:get(bufnr)
+        if fb and fb.queuedUpdate == ticket then
             Fold.update(bufnr)
         end
     end, 300)
@@ -222,7 +225,9 @@ updateFoldDebounced = (function()
             debounced:flush()
         end
         lastBufnr = bufnr
-        debounced(bufnr, fb)
+        -- Debounce typing without cancelling the in-flight request on every key.
+        fb.queuedUpdate = {}
+        debounced(bufnr, fb.queuedUpdate)
         if flush then
             debounced:flush()
         end

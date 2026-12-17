@@ -10,10 +10,10 @@ local registrations, deliveries
 -- which still have to run once before Neovim can remove them.
 local function instrument(buf)
     registrations, deliveries = 0, 0
-    api.nvim_buf_attach = function(id, send, callbacks)
-        if id == buf and callbacks.on_lines then
+    local function countAttachments(id, send, callbacks)
+        local onLines = callbacks.on_lines
+        if id == buf and onLines then
             registrations = registrations + 1
-            local onLines = callbacks.on_lines
             callbacks.on_lines = function(...)
                 deliveries = deliveries + 1
                 return onLines(...)
@@ -21,6 +21,7 @@ local function instrument(buf)
         end
         return attach(id, send, callbacks)
     end
+    api.nvim_buf_attach = countAttachments
 end
 
 local function snapshot()

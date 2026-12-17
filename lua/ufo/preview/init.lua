@@ -23,6 +23,8 @@ local highlight = require('ufo.highlight')
 ---@field lnum number
 ---@field col number
 ---@field topline number
+---@field sourceFoldLnum number
+---@field sourceTick number
 ---@field foldedLnum number
 ---@field foldedEndLnum number
 ---@field renderTimer? uv.uv_timer_t
@@ -32,9 +34,40 @@ local highlight = require('ufo.highlight')
 ---@field keyMessages table<string, string>
 local Preview = {}
 
-function Preview:trace(bufnr)
+local function showsSource(winid, bufnr)
+    return utils.isWinValid(winid) and api.nvim_win_get_buf(winid) == bufnr
+end
+
+-- A hidden buffer can stay attached after its window switches buffers.
+-- A trace also needs the original cursor and closed fold to still be there.
+function Preview:sourceFold()
     local fb = fold.get(self.bufnr)
-    if not fb or fb:changedtick() ~= self.sourceTick then
+    if not fb or fb:changedtick() ~= self.sourceTick or not self.validate() then
+        return
+    end
+    local cursor = api.nvim_win_get_cursor(self.winid)
+    if cursor[1] == self.lnum and cursor[2] == self.col
+        and utils.foldClosed(self.winid, self.sourceFoldLnum) == self.sourceFoldLnum then
+        return fb
+    end
+end
+
+-- WinEnter can move the cursor, switch buffers or replace the whole peek.
+-- Never continue a mapping or change window options in the new session.
+function Preview:focus(winid)
+    local session = self.detachDisposables
+    api.nvim_set_current_win(winid)
+    if self.detachDisposables ~= session then return false end
+    if api.nvim_get_current_win() ~= winid or not self:sourceFold() then
+        self.close()
+        return false
+    end
+    return true
+end
+
+function Preview:trace(bufnr)
+    local fb = self:sourceFold()
+    if not fb then
         self.close()
         return
     end
@@ -59,7 +92,7 @@ function Preview:trace(bufnr)
         fLnum, fWrow = floatwin.topline, 0
         -- The pinned header covers the top row after scrolling. Trace the first
         -- unobscured line when the command came from the source window.
-        if fLnum > 1 then
+        if winbar:validate() then
             fLnum = fLnum + 1
             fWrow = 1
         end
@@ -70,7 +103,7 @@ function Preview:trace(bufnr)
         col = floatCursor[2]
     end
     local lnum = self.foldedLnum + fLnum - 1
-    api.nvim_set_current_win(self.winid)
+    if not self:focus(self.winid) then return end
     local lineSize = fWrow + wrow
     cmd('norm! m`zO')
     api.nvim_win_set_cursor(self.winid, {lnum, 0})
@@ -133,14 +166,18 @@ local function onBufRemap(bufnr, str)
     local self = Preview
     local session = self.detachDisposables
     local isNormalBuf = bufnr == self.bufnr
-    if str == 'switch' then
-        if isNormalBuf then
-            api.nvim_set_current_win(floatwin.winid)
-            vim.wo.cul = true
-        else
-            vim.wo.cul = false
-            api.nvim_set_current_win(self.winid)
+    -- Source mappings are buffer-local and can fire from a different split.
+    if str ~= 'onKey' and str ~= 'wheelUp' and str ~= 'wheelDown' then
+        local owner = isNormalBuf and self.winid or floatwin.winid
+        if api.nvim_get_current_win() ~= owner or not self.validate() then
+            self.close()
+            return
         end
+    end
+    if str == 'switch' then
+        local target = isNormalBuf and floatwin.winid or self.winid
+        if not self:focus(target) then return end
+        vim.wo[floatwin.winid].cursorline = isNormalBuf
         self:toggleCursor()
     elseif str == 'trace' or str == '2click' then
         self:trace(bufnr)
@@ -209,8 +246,13 @@ function Preview:attach(bufnr, winid, foldedLnum, foldedEndLnum, isAbove)
     end, disposables)
     -- Buffer callbacks run under textlock. Close on the next turn and let
     -- pending batches reject the changed source tick in the meantime.
-    event:on('BufLinesChanged', function(buf)
+    local function sourceChanged(buf)
         if buf == bufnr then closeLater() end
+    end
+    event:on('BufLinesChanged', sourceChanged, disposables)
+    event:on('BufReload', sourceChanged, disposables)
+    event:on('BufWinEnter', function()
+        if not showsSource(winid, bufnr) then closeLater() end
     end, disposables)
     event:on('OnBufRemap', onBufRemap, disposables)
     event:emit('SetOpenFoldHl', false)
@@ -337,11 +379,8 @@ local function ancestors(ranges, selected)
 end
 
 function Preview:navigateFold(parent)
-    if not self.validate() then
-        return
-    end
-    local fb = fold.get(self.bufnr)
-    if not fb or fb:changedtick() ~= self.sourceTick then
+    local fb = self:sourceFold()
+    if not fb then
         self.close()
         return
     end
@@ -413,7 +452,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     end)
     -- Focus the preview only after its content, cursor and overlays are ready.
     if enter then
-        api.nvim_set_current_win(floatwin.winid)
+        if not self:focus(floatwin.winid) then return end
         vim.wo.cursorline = true
     end
     self:toggleCursor()
@@ -426,9 +465,11 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local function doHighlight(s, e)
         render.mapHighlightLimitByRange(bufnr, floatBufnr, lnum - 1,
             {s - 1, 0}, {e - 1, #text[e - lnum + 1]}, text, self.ns)
-        render.mapMatchByLnum(winid, floatwin.winid, s, e)
     end
 
+    -- Window matches use the full scratch range, even when syntax and
+    -- extmarks are still being copied in batches around the cursor.
+    render.mapMatchByLnum(winid, floatwin.winid, lnum, endLnum)
     local span = 800
     local lower = math.max(lnum, oLnum - span / 2)
     local upper = math.min(endLnum, oLnum + span / 2)
@@ -444,7 +485,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
             timer = vim.defer_fn(function()
                 if self.renderTimer ~= timer then return end
                 self.renderTimer = nil
-                if self.validate() and utils.isWinValid(winid) and self.sourceTick == fb:changedtick() then
+                if self.validate() and self.sourceTick == fb:changedtick() then
                     renderSpan(last + 1, finish)
                 end
             end, 30)
@@ -463,7 +504,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
 end
 
 function Preview.validate()
-    local res = floatwin:validate()
+    local res = showsSource(Preview.winid, Preview.bufnr) and floatwin:validate()
     if floatwin.showScrollBar then
         res = res and scrollbar:validate()
     end
@@ -476,22 +517,15 @@ end
 
 function Preview:afterKey()
     local winid = api.nvim_get_current_win()
-    if floatwin.winid == winid then
+    if not self:sourceFold() then
+        self.close()
+    elseif floatwin.winid == winid then
         self:viewChanged()
-        return
-    end
-    if winid == self.winid then
-        local view = utils.saveView(winid)
-        if self.lnum ~= view.lnum or
-            self.col ~= view.col then
-            self.close()
-        elseif self.sourceFoldLnum ~= utils.foldClosed(self.winid, self.sourceFoldLnum) then
-            self.close()
-        elseif self.topline ~= view.topline then
-            if floatwin:validate() then
-                self:display()
-                self.topline = view.topline
-            end
+    elseif winid == self.winid then
+        local topline = utils.saveView(winid).topline
+        if self.topline ~= topline then
+            self:display()
+            self.topline = topline
         end
     else
         self.close()

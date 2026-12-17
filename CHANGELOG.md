@@ -16,8 +16,15 @@
   selectors on updates. Recognize Tree-sitter queries registered in memory.
 - Keep closed folds intact when a client without folding support attaches or detaches.
 - Cancel superseded automatic Neovim LSP requests and skip obsolete fallback.
-- Dismiss stale previews after a source edit. Release preview timers
-  on cleanup.
+- Let explicit ranges supersede edits and writes already queued for delivery.
+- Read Tree-sitter folds from `@fold` and `#make-range! "fold"`. Rename
+  custom fold captures to `@fold` if they used other names.
+- Dismiss previews after source edits, reloads or buffer switches. Recheck
+  the source cursor when tracing across windows.
+- Preserve positional matches in long and nested previews. Keep the text
+  visible when scrolling a one-row preview.
+- Release temporary highlights and timers on teardown. Preserve similarly
+  named user highlights in `winhighlight`.
 
 ## [1.5.0] - 2025-04-07
 
