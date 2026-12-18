@@ -5,7 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before requesting: search [existing issues](https://github.com/kevinhwang91/nvim-ufo/labels/enhancement).
+        Check the [fork documentation](https://github.com/abhi-k9/nvim-ufo#readme)
+        for an existing option. Include the behavior you want in this fork.
+        For a request about the original plugin, review the
+        [upstream proposals](https://github.com/kevinhwang91/nvim-ufo/labels/enhancement).
   - type: textarea
     attributes:
       label: "Feature description"
