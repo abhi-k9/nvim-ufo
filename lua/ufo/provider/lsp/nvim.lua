@@ -72,7 +72,6 @@ function NvimClient.requestFoldingRange(bufnr, kind, owner)
                     return foldingrange.isValid(o, lineCount) and o.startLine < o.endLine
                         and (not kind or kind == o.kind)
                 end, ranges)
-                foldingrange.sortRanges(ranges)
                 return ranges
             end))
     end)

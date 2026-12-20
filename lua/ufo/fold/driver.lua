@@ -69,14 +69,18 @@ function Driver:takeClosedRanges(previousRangeCount)
     return closed
 end
 
+-- Ex creates a fold around any closed folds it touches. Build children
+-- first, including when a parent and child share the same start line.
+local function innerFirst(a, b)
+    return a[1] == b[1] and a[2] < b[2] or a[1] > b[1]
+end
+
 local function closedFoldRanges(closed)
     local ranges = {}
     for _, r in ipairs(closed) do
         table.insert(ranges, {r[1] + 1, r[2] + 1})
     end
-    table.sort(ranges, function(a, b)
-        return a[1] == b[1] and a[2] < b[2] or a[1] > b[1]
-    end)
+    table.sort(ranges, innerFirst)
     for i = #ranges, 2, -1 do
         if ranges[i][1] == ranges[i - 1][1] and ranges[i][2] == ranges[i - 1][2] then
             table.remove(ranges, i)
@@ -109,7 +113,9 @@ function Driver:createFolds(winid, ranges, closed)
             cmd('normal! zE')
             utils.restView(0, view)
         end
-        createFolds(winid, convertToFoldRanges(ranges, closed))
+        local open = convertToFoldRanges(ranges, closed)
+        if not native then table.sort(open, innerFirst) end
+        createFolds(winid, open)
         wo.foldenable = true
         wo.foldlevel = level
         createFolds(winid, closedFoldRanges(closed))

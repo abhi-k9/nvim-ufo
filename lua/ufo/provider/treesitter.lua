@@ -84,7 +84,6 @@ function Treesitter.getFolds(bufnr)
     if not hasQuery then
         error('UfoFallbackException')
     end
-    foldingrange.sortRanges(ranges)
     return ranges
 end
 

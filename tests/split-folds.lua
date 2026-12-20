@@ -109,7 +109,12 @@ local function checkHeaders()
         return {{('%d/%d/%s'):format(ctx.winid, width, ctx.get_fold_kind()), 'Normal'}}
     end)
     vim.wo.foldmethod = 'indent'
-    ufo.applyFolds(buf, {{startLine = 0, endLine = 2, kind = 'region'}})
+    local parent = {startLine = 0, endLine = 2, kind = 'region'}
+    local ranges = {parent, {startLine = 0, endLine = 1}}
+    ufo.applyFolds(buf, ranges)
+    assert(vim.fn.foldlevel(2) == 2 and vim.fn.foldlevel(3) == 1, 'child was extended to its parent')
+    assert(ranges[1] == parent, 'fold driver reordered provider results')
+    ufo.applyFolds(buf, {parent})
     assert(vim.wo.foldmethod == 'manual' and vim.fn.foldlevel(3) == 1)
     vim.cmd('1foldclose | redraw!')
     local first = api.nvim_get_current_win()

@@ -31,17 +31,4 @@ function FoldingRange.isValid(range, count)
         and first >= 0 and first <= last and last < count and first % 1 == 0 and last % 1 == 0
 end
 
----
----@param ranges UfoFoldingRange[]
-function FoldingRange.sortRanges(ranges)
-    if jit then
-        return
-    end
-    -- The Ex driver creates folds bottom-up. At a shared header, create
-    -- the shorter (inner) fold before its parent.
-    table.sort(ranges, function(a, b)
-        return a.startLine == b.startLine and a.endLine < b.endLine or a.startLine > b.startLine
-    end)
-end
-
 return FoldingRange
