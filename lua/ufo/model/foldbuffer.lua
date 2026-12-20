@@ -3,7 +3,6 @@ local cmd = vim.cmd
 
 local utils = require('ufo.utils')
 local foldedline = require('ufo.model.foldedline')
-local render = require('ufo.render')
 
 ---@class UfoFoldBuffer
 ---@field bufnr number
@@ -14,6 +13,7 @@ local render = require('ufo.render')
 ---@field currentRequest? table
 ---@field queuedUpdate? table
 ---@field foldRanges UfoFoldingRange[]
+---@field rangeRevision number
 ---@field foldedLines table<number, UfoFoldedLine> Only closed headers, keyed by one-based line.
 ---@field foldedLineCount number
 ---@field providers table
@@ -90,6 +90,7 @@ function FoldBuffer:reset(clear)
     self.version = 0
     self:cancelRequest()
     self.foldRanges = {}
+    self.rangeRevision = (self.rangeRevision or 0) + 1
     self:resetFoldedLines(clear)
     self.windowRanges = {}
     self.appliedRanges = nil
@@ -206,23 +207,6 @@ function FoldBuffer:lineIsClosed(lnum)
     return self:foldedLine(lnum) ~= nil
 end
 
--- Only inspect headers drawn in this window. Invalidating the rendered
--- chunks must leave the extmark that tracks the closed range in place.
-function FoldBuffer:invalidateHeaders(headers, namespaces)
-    local changed = false
-    for lnum in pairs(headers) do
-        local fl = self.foldedLines[lnum]
-        if fl and fl.decorations then
-            local current = render.lineDecorations(self.bufnr, lnum, #self:lines(lnum)[1], namespaces)
-            if not vim.deep_equal(fl.decorations, current) then
-                fl.virtText, fl.decorations = nil, nil
-                changed = true
-            end
-        end
-    end
-    return changed
-end
-
 ---
 ---@param winid number
 function FoldBuffer:syncFoldedLines(winid)
@@ -267,10 +251,8 @@ end
 ---
 ---@param lnum number
 ---@param endLnum number
----@param virtText? UfoExtmarkVirtTextChunk[]
----@param decorations? table
 ---@return boolean
-function FoldBuffer:closeFold(lnum, endLnum, virtText, decorations)
+function FoldBuffer:closeFold(lnum, endLnum)
     local lineCount = self:lineCount()
     endLnum = math.min(endLnum, lineCount)
     if endLnum < lnum then
@@ -282,7 +264,7 @@ function FoldBuffer:closeFold(lnum, endLnum, virtText, decorations)
         self.foldedLineCount = self.foldedLineCount + 1
         self.foldedLines[lnum] = fl
     end
-    fl:updateVirtText(lnum, endLnum, virtText, decorations)
+    fl:setRange(lnum, endLnum)
     return true
 end
 

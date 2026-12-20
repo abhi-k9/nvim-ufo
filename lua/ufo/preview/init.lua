@@ -434,8 +434,7 @@ function Preview:showRange(fb, lnum, rangeEnd, oLnum, oCol, enter)
     local text = fb:lines(lnum, endLnum)
     table.insert(labels, vim.trim(text[1]))
     floatwin.breadcrumb = table.concat(labels, ' › ')
-    local fl = fb.foldedLines[lnum]
-    floatwin.virtText = fl and fl.virtText or {{text[1], 'UfoPreviewWinBar'}}
+    floatwin.virtText = self.headerText(winid, fb, lnum, rangeEnd) or {{text[1], 'UfoPreviewWinBar'}}
     api.nvim_buf_clear_namespace(floatwin:getBufnr(), self.ns, 0, -1)
     if floatwin:validate() then
         fn.clearmatches(floatwin.winid)
@@ -532,7 +531,7 @@ function Preview:afterKey()
     end
 end
 
-function Preview:initialize(namespace)
+function Preview:initialize(namespace, headerText)
     if self.initialized then
         return
     end
@@ -541,6 +540,7 @@ function Preview:initialize(namespace)
     self.keyMessages = conf.mappings
     floatwin:initialize(namespace, conf.win_config)
     self.ns = namespace
+    self.headerText = headerText
     self.cursorSignName = highlight.signNames()['UfoPreviewCursorLine']
     return self
 end

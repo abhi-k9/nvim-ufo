@@ -137,7 +137,9 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
         if manual then
             fb:cancelRequest()
         end
+        -- Provider kinds can change without a text edit or a new endpoint.
         fb.foldRanges = ranges
+        fb.rangeRevision = fb.rangeRevision + 1
         fb.version = changedtick
     elseif changedtick ~= fb.version then
         return -1

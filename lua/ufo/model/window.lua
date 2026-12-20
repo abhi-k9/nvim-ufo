@@ -16,7 +16,7 @@ local api = vim.api
 ---@field cursorLineHighlight vim.api.keyset.get_hl_info
 ---@field foldedPairs table<number,number>
 ---@field foldedTextMaps table<number, table>
----@field lastTextWidth number
+---@field previousText table<number, table>
 ---@field _cursor number[]
 ---@field _width number
 ---@field _concealLevel number
@@ -34,8 +34,8 @@ function Window:new(winid)
     return o
 end
 
----Start a redraw for this window. Keep the previous text width so a resize
----invalidates fold text, then clear values that can change between redraws.
+---Keep at most the last redraw's headers. A buffer can appear in several
+---windows with different text widths, conceal levels and closed ranges.
 ---@param bufnr number
 ---@param fb UfoFoldBuffer
 ---@param topRow number
@@ -47,8 +47,8 @@ function Window:onWin(bufnr, fb, topRow, botRow)
     self.topRow = topRow
     self.botRow = botRow
     self.foldedPairs = {}
+    self.previousText = self.lastBufnr == bufnr and self.foldedTextMaps or {}
     self.foldedTextMaps = {}
-    self.lastTextWidth = self:textWidth()
     self._cursor = nil
     self._width = nil
     self._concealLevel = nil
@@ -103,10 +103,6 @@ function Window:concealLevel()
         self._concealLevel = vim.wo[self.winid].conceallevel
     end
     return self._concealLevel
-end
-
-function Window:textWidthChanged()
-    return self.lastTextWidth ~= self:textWidth()
 end
 
 function Window:setCursorFoldedLineHighlight()

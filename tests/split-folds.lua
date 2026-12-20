@@ -100,6 +100,38 @@ local function checkShift(insert)
     api.nvim_buf_delete(buf, {force = true})
 end
 
+local function checkHeaders()
+    local buf = api.nvim_create_buf(true, false)
+    api.nvim_set_current_buf(buf)
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'header', 'child', 'end'})
+    vim.wo.foldlevel = 99
+    ufo.setFoldVirtTextHandler(buf, function(_, _, _, width, _, ctx)
+        return {{('%d/%d/%s'):format(ctx.winid, width, ctx.get_fold_kind()), 'Normal'}}
+    end)
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 2, kind = 'region'}})
+    vim.cmd('1foldclose | redraw!')
+    local first = api.nvim_get_current_win()
+    vim.cmd('vsplit | vertical resize 30 | redraw! | redraw!')
+    local second = api.nvim_get_current_win()
+    local function checkText(kind)
+        for _, win in ipairs({first, second}) do
+            api.nvim_win_call(win, function()
+                local expected = ('%d/%d/%s'):format(win, api.nvim_win_get_width(win), kind)
+                assert(vim.fn.foldtextresult(1) == expected, 'stale or shared split header')
+            end)
+        end
+    end
+    checkText('region')
+    ufo.applyFolds(buf, {{startLine = 0, endLine = 2, kind = 'comment'}})
+    vim.cmd('redraw!')
+    checkText('comment')
+    ufo.setFoldVirtTextHandler(buf, function() return {{'replacement', 'Normal'}} end)
+    vim.cmd('redraw!')
+    assert(vim.fn.foldtextresult(1) == 'replacement')
+    api.nvim_win_close(second, false)
+    api.nvim_buf_delete(buf, {force = true})
+end
+
 local function run()
     ufo.setup({provider_selector = function() return '' end})
     -- Keep the ranges fixed and vary the line count to exercise both traversals.
@@ -107,6 +139,7 @@ local function run()
     check(2000)
     checkShift(true)
     checkShift(false)
+    checkHeaders()
     ufo.disable()
 end
 

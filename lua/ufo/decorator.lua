@@ -53,10 +53,11 @@ local function onWin(name, winid, bufnr, topRow, botRow)
     local self = Decorator
     local wses = self.winSessions[winid]
     wses:onWin(bufnr, fb, topRow, botRow)
-    if bufnrSet[bufnr] == nil then
+    -- Only one split can reconcile the buffer's shared range extmarks.
+    if not bufnrSet[bufnr] then
         collection[winid] = {}
+        bufnrSet[bufnr] = winid
     end
-    bufnrSet[bufnr] = winid
 end
 
 ---@diagnostic disable-next-line: unused-local
@@ -215,7 +216,16 @@ function Decorator:removeStaleVirtText()
         local session = rawget(self.winSessions, id)
         local fb = fold.get(api.nvim_win_get_buf(id))
         if fb and session and session.foldbuffer == fb then
-            changed = fb:invalidateHeaders(session.foldedPairs, self:getOtherNamespaces()) or changed
+            for lnum, entry in pairs(session.foldedTextMaps) do
+                if entry.tick == fb:changedtick() then
+                    local text = fb:lines(lnum)[1]
+                    local current = render.lineDecorations(fb.bufnr, lnum, #text, self:getOtherNamespaces())
+                    if not vim.deep_equal(entry.decorations, current) then
+                        session.foldedTextMaps[lnum] = nil
+                        changed = true
+                    end
+                end
+            end
         end
     end
     return changed
@@ -228,68 +238,66 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
     end
     local bufnr, fb = wses.bufnr, wses.foldbuffer
     wses.foldedPairs[lnum] = endLnum
-    local cached = wses.foldedTextMaps[lnum]
-    local ok, res = true, cached and cached.text
-    local decorations = cached and cached.decorations
-    local fl = fb:foldedLine(lnum)
-    local rendered = false
-    if fl then
-        if not res and not wses:textWidthChanged() then
-            res = fl.virtText
-        end
-        rendered = fl:hasRendered()
-    end
-    if not res or not rendered then
+    local width, conceal = wses:textWidth(), wses:concealLevel()
+    local handler = self:getVirtTextHandler(bufnr)
+    local tick = fb:changedtick()
+    local cached = wses.foldedTextMaps[lnum] or wses.previousText[lnum]
+    if not cached or cached.tick ~= tick or cached.revision ~= fb.rangeRevision
+        or cached.endLnum ~= endLnum or cached.width ~= width
+        or cached.conceal ~= conceal or cached.handler ~= handler or cached.syntax ~= fb:syntax() then
         local text = fb:lines(lnum)[1]
-        if not res then
-            local handler = self:getVirtTextHandler(bufnr)
-            local virtText
-            local syntax = fb:syntax() ~= ''
-            local concealLevel = wses:concealLevel()
-            local nss = self:getOtherNamespaces()
-            virtText, decorations = render.captureVirtText(bufnr, text, lnum, syntax, nss, concealLevel)
-            local getFoldVirtText
-            if self.enableGetFoldVirtText then
-                getFoldVirtText = function(l)
-                    local t = type(l)
-                    assert(t == 'number', 'expected a number, got ' .. t)
-                    assert(lnum <= l and l <= endLnum,
-                        ('expected lnum range from %d to %d, got %d'):format(lnum, endLnum, l))
-                    local line = fb:lines(l)[1]
-                    return (render.captureVirtText(bufnr, line, l, syntax, nss, concealLevel))
-                end
+        local syntax = fb:syntax() ~= ''
+        local nss = self:getOtherNamespaces()
+        local virtText, decorations = render.captureVirtText(bufnr, text, lnum, syntax, nss, conceal)
+        local getFoldVirtText
+        if self.enableGetFoldVirtText then
+            getFoldVirtText = function(l)
+                local t = type(l)
+                assert(t == 'number', 'expected a number, got ' .. t)
+                assert(lnum <= l and l <= endLnum,
+                    ('expected lnum range from %d to %d, got %d'):format(lnum, endLnum, l))
+                local line = fb:lines(l)[1]
+                return (render.captureVirtText(bufnr, line, l, syntax, nss, conceal))
             end
-            local width = wses:textWidth()
-            ok, res = pcall(handler, virtText, lnum, endLnum, width, utils.truncateStrByWidth, {
-                bufnr = bufnr,
-                winid = winid,
-                text = text,
-                get_fold_kind = function(l)
-                    l = l == nil and lnum or l
-                    local t = type(l)
-                    assert(t == 'number', 'expected a number, got ' .. t)
-                    return fb:lineKind(winid, l)
-                end,
-                get_fold_virt_text = getFoldVirtText
-            })
-            if not ok then
-                log.error(res)
-                res = {{handlerErrorMsg, 'Error'}}
-            end
-            wses.foldedTextMaps[lnum] = {text = res, decorations = decorations}
         end
-        if bufnrSet[bufnr] == winid then
-            if (doRender == nil or doRender == true) then
-                if ok then
-                    log.debug('Window:', winid, 'need add/update folded lnum:', lnum)
-                end
-                fb:closeFold(lnum, endLnum, res, decorations)
-            elseif ok then
-                log.debug('Window:', winid, 'will add/update folded lnum:', lnum)
-            end
+        local ok, res = pcall(handler, virtText, lnum, endLnum, width, utils.truncateStrByWidth, {
+            bufnr = bufnr,
+            winid = winid,
+            text = text,
+            get_fold_kind = function(l)
+                l = l == nil and lnum or l
+                local t = type(l)
+                assert(t == 'number', 'expected a number, got ' .. t)
+                return fb:lineKind(winid, l)
+            end,
+            get_fold_virt_text = getFoldVirtText
+        })
+        if not ok then
+            log.error(res)
+            res = {{handlerErrorMsg, 'Error'}}
+        end
+        cached = {
+            text = res, decorations = decorations, tick = tick, revision = fb.rangeRevision, endLnum = endLnum,
+            width = width, conceal = conceal, handler = handler, syntax = fb:syntax()
+        }
+    end
+    wses.foldedTextMaps[lnum] = cached
+    if doRender ~= false and bufnrSet[bufnr] == winid then
+        local fl = fb:foldedLine(lnum)
+        if not fl or fl.endLnum ~= endLnum then
+            fb:closeFold(lnum, endLnum)
         end
     end
-    return res
+    return cached.text
+end
+
+function Decorator.headerText(winid, fb, lnum, endLnum)
+    local session = rawget(Decorator.winSessions, winid)
+    local entry = session and session.foldbuffer == fb and session.foldedTextMaps[lnum]
+    if entry and entry.endLnum == endLnum and entry.tick == fb:changedtick()
+        and entry.revision == fb.rangeRevision and entry.handler == Decorator:getVirtTextHandler(fb.bufnr) then
+        return entry.text
+    end
 end
 
 ---@diagnostic disable-next-line: unused-local
@@ -370,6 +378,11 @@ function Decorator:initialize(namespace)
             self.openFoldHlEnabled = val
         else
             self.openFoldHlEnabled = self.openFoldHlTimeout > 0
+        end
+    end, self.disposables)
+    event:on('ColorScheme', function()
+        for _, session in pairs(self.winSessions) do
+            session.foldedTextMaps, session.previousText = {}, {}
         end
     end, self.disposables)
     event:on('RenderHold', function()

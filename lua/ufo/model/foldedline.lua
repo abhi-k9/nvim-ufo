@@ -4,8 +4,7 @@ local api = vim.api
 ---@field id number
 ---@field bufnr number
 ---@field ns number
----@field virtText? UfoExtmarkVirtTextChunk[]
----@field decorations? table
+---@field endLnum number
 local FoldedLine = {}
 
 function FoldedLine:new(bufnr, ns)
@@ -14,12 +13,7 @@ function FoldedLine:new(bufnr, ns)
     o.id = nil
     o.bufnr = bufnr
     o.ns = ns
-    o.virtText = nil
     return o
-end
-
-function FoldedLine:hasRendered()
-    return self.virtText ~= nil
 end
 
 function FoldedLine:deleteExtmark()
@@ -28,7 +22,7 @@ function FoldedLine:deleteExtmark()
     end
 end
 
-function FoldedLine:updateVirtText(lnum, endLnum, virtText, decorations)
+function FoldedLine:setRange(lnum, endLnum)
     -- Anchor both ends at column zero, on the header and the last folded line.
     -- range() reads those rows back as inclusive line numbers after edits.
     self.id = api.nvim_buf_set_extmark(self.bufnr, self.ns, lnum - 1, 0, {
@@ -36,8 +30,7 @@ function FoldedLine:updateVirtText(lnum, endLnum, virtText, decorations)
         end_row = endLnum - 1,
         end_col = 0,
     })
-    self.virtText = virtText
-    self.decorations = decorations
+    self.endLnum = endLnum
 end
 
 function FoldedLine:range()
@@ -46,9 +39,8 @@ function FoldedLine:range()
     end
     local mark = api.nvim_buf_get_extmark_by_id(self.bufnr, self.ns, self.id, {details = true})
     local row, details = mark[1], mark[3]
-    ---@diagnostic disable-next-line: need-check-nil
-    local endRow = details.end_row
-    return row + 1, endRow + 1
+    if not details or not details.end_row then return 0, 0 end
+    return row + 1, details.end_row + 1
 end
 
 return FoldedLine
