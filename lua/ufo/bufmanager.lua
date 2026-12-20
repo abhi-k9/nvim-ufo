@@ -105,9 +105,10 @@ function BufferManager:dispose()
 end
 
 function BufferManager:attach(bufnr)
-    if not self.initialized or not utils.isBufLoaded(bufnr) then return end
+    if not self.initialized then return end
+    -- An unloaded buffer can resume on its next BufWinEnter without forcing I/O.
     self.bufDetachSet[bufnr] = nil
-    attach(self, bufnr)
+    if utils.isBufLoaded(bufnr) then attach(self, bufnr) end
 end
 
 function BufferManager:detach(bufnr)

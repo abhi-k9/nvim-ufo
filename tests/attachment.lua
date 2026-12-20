@@ -140,6 +140,18 @@ local function checkSparseHeaders(buf)
     assert(not next(fb.foldedLines) and fb.foldedLineCount == 0)
 end
 
+local function checkUnloaded()
+    local buf = vim.fn.bufadd(vim.fn.tempname())
+    ufo.detach(buf)
+    ufo.attach(buf)
+    assert(not api.nvim_buf_is_loaded(buf) and not ufo.hasAttached(buf))
+    api.nvim_set_current_buf(buf)
+    assert(ufo.hasAttached(buf), 'explicit attach did not take effect on entry')
+    api.nvim_buf_delete(buf, {force = true})
+    ufo.detach(buf)
+    assert(not manager.bufDetachSet[buf], 'invalid handle retained')
+end
+
 local function checkReload()
     local path = vim.fn.tempname()
     vim.fn.writefile({'before', '  body'}, path)
@@ -175,6 +187,7 @@ local function run()
     checkWipes(buf)
     checkSparseHeaders(buf)
     checkReload()
+    checkUnloaded()
     ufo.disable()
 end
 
