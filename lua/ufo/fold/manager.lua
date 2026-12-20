@@ -149,6 +149,9 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     if ranges then
         -- Reject a malformed batch before altering the previous snapshot
         -- or opening any closed folds in the first split.
+        if not vim.islist(ranges) then
+            error('Expected a list of folding ranges')
+        end
         local count = fb:lineCount()
         for i, range in ipairs(ranges) do
             if not foldingrange.isValid(range, count) then

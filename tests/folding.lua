@@ -169,7 +169,9 @@ local function run()
     requests[#requests](newer)
     settle(update)
     assert(fb.foldRanges == newer, 'latest response was held behind an older request')
+    assert(not pcall(ufo.applyFolds, bufnr, {[2] = older[1]}) and fb.foldRanges == newer)
     for _, invalid in ipairs({
+        {startLine = 0, endLine = 1, kind = {}},
         {startLine = -1, endLine = 2}, {startLine = 1.5, endLine = 2},
         {startLine = 0, endLine = 4}, {startLine = 2, endLine = 1}, {startLine = 1}
     }) do

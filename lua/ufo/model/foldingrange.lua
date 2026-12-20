@@ -27,7 +27,8 @@ end
 function FoldingRange.isValid(range, count)
     if type(range) ~= 'table' then return false end
     local first, last = range.startLine, range.endLine
-    return type(first) == 'number' and type(last) == 'number'
+    return (range.kind == nil or type(range.kind) == 'string')
+        and type(first) == 'number' and type(last) == 'number'
         and first >= 0 and first <= last and last < count and first % 1 == 0 and last % 1 == 0
 end
 
