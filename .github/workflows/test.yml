@@ -29,19 +29,19 @@ jobs:
             neovim: v0.12.0
             sha256: 160b69125defb16e60b283b69be112fd4850d67ac8f9a752328c20ad43ec34af
           - os: ubuntu-24.04
-            neovim: v0.12.6
-            sha256: 474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87
+            neovim: v0.12.7
+            sha256: bb488a65a18b75c4bf35f128ac91b962eab845ba0e89685f33609b70f6090a12
           - os: ubuntu-24.04
             neovim: v0.13.0
             sha256: c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
           - os: macos-26-intel
-            neovim: v0.12.6
-            sha256: 481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998
+            neovim: v0.12.7
+            sha256: 1a50e1483158dd5a12e7ebdbdef194848950e25589e948ddfa00ec02fd49c7b5
           - os: windows-2022
-            neovim: v0.12.6
-            sha256: 4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed
+            neovim: v0.12.7
+            sha256: c487a2c4fbbe633b62e2c981dbd775c1fd01e11312043d15ca613532565e54ab
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Neovim
@@ -73,8 +73,13 @@ jobs:
           for suite in tests/*.lua; do
             nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite"
           done
+      - name: Check the Coc command and portable fold driver
+        if: runner.os == 'Linux' && matrix.neovim == 'v0.13.0'
+        run: |
+          node --test tests/compat/coc.js
+          nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' --cmd 'lua jit=nil' -c 'luafile tests/split-folds.lua'
       # Test the plugin by itself before fetching the optional legacy library.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: kevinhwang91/promise-async
@@ -85,7 +90,7 @@ jobs:
           nvim --headless -u NONE -i NONE --cmd 'set rtp^=. rtp^=deps/promise-async' -c 'luafile tests/compat/promise-async.lua'
       - name: Check out PR base for comparison
         if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.neovim == 'v0.13.0'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}

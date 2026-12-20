@@ -1,18 +1,24 @@
 SHELL := /bin/bash
-DEPS ?= build
+export LINT_LEVEL ?= Information
 
-LUA_LS ?= $(DEPS)/lua-language-server
-LINT_LEVEL ?= Information
+.PHONY: all test lint clean
+all: test
 
-all:
+test:
+	@set -e; for suite in tests/*.lua; do \
+		nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $$suite"; \
+	done
 
+# Check the runtime on PATH. LuaLS can leave diagnostics from a previous
+# invocation in its log directory, so each run gets a private directory.
 lint:
-	@rm -rf $(LUA_LS)
-	@mkdir -p $(LUA_LS)
-	@VIM=$(HOME)/.local/share/nvim lua-language-server --check $(PWD) --checklevel=$(LINT_LEVEL) --logpath=$(LUA_LS)
-	@[[ -f $(LUA_LS)/check.json ]] && { cat $(LUA_LS)/check.json 2>/dev/null; exit 1; } || true
+	@set -eu; \
+	logs=$$(mktemp -d); \
+	trap 'rm -rf -- "$$logs"' EXIT; \
+	VIMRUNTIME=$$(nvim --headless -u NONE -i NONE -c 'lua io.write(vim.env.VIMRUNTIME)' -c qa); \
+	export VIMRUNTIME; \
+	lua-language-server --check "$$PWD" --checklevel="$$LINT_LEVEL" --logpath="$$logs"; \
+	if [[ -s "$$logs/check.json" ]]; then cat "$$logs/check.json"; exit 1; fi
 
 clean:
-	rm -rf $(DEPS)
-
-.PHONY: all deps clean lint
+	@rm -f -- doc/tags

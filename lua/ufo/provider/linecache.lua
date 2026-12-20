@@ -8,7 +8,6 @@ local uv = vim.uv
 ---@field lines table<number, number|number[]|false> Indent levels or marker tokens, with false for edited lines.
 ---@field version number
 ---@field hrtime number
-
 local Cache = {}
 Cache.__index = Cache
 

@@ -36,6 +36,7 @@ end
 
 function M.createFolds(winid, ranges)
     local wp = findWin(winid)
+    ---@type {lnum: integer}, {lnum: integer}
     local first, last = position(), position()
     for _, pair in ipairs(ranges) do
         first.lnum, last.lnum = pair[1], pair[2]
