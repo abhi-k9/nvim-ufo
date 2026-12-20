@@ -25,7 +25,7 @@ function NvimClient.request(client, method, params, bufnr, owner)
                 if code == errorCodes.RequestCancelled or code == errorCodes.ContentModified or code == errorCodes.RequestFailed then
                     reject('UfoFallbackException')
                 else
-                    log.error('Folding request failed', err)
+                    log.error('Folding request failed, code:', code)
                     reject(err)
                 end
             else

@@ -50,7 +50,7 @@ function Event:emit(name, ...)
     if not listeners then
         return
     end
-    log.trace('event:', name, 'listeners:', listeners, 'args:', ...)
+    log.trace('event:', name, 'listeners:', #listeners)
     for i = 1, #listeners do
         listeners[i](...)
     end

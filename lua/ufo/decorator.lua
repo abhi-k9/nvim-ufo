@@ -388,7 +388,7 @@ function Decorator:initialize(namespace)
     debounced = require('ufo.lib.debounce')(function()
         event:emit('RenderHold')
     end, 500)
-    handlerErrorMsg = ([[!Error in user's handler, check out `%s`]]):format(log.path)
+    handlerErrorMsg = 'UFO fold text handler failed. See ufo.log.'
     self.winSessions = setmetatable({}, {
         __index = function(tbl, winid)
             local o = window:new(winid)

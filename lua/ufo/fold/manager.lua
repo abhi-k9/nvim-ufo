@@ -267,7 +267,7 @@ function FoldBufferManager:applyToWindow(fb, winid, manual, shared, isFirstApply
             end
         end
     end
-    log.info('apply fold ranges:', fb.foldRanges)
+    log.info('applying folds:', #fb.foldRanges, 'window:', winid)
     driver:createFolds(winid, fb.foldRanges, closed)
     if fromWindow then
         utils.restView(winid, view)

@@ -99,7 +99,27 @@ local function checkSetup(buf)
     ufo.disable()
 end
 
+local function checkLogging()
+    local log = require('ufo.lib.log')
+    local path = log.path
+    log.setLevel('unknown')
+    assert(log.isEnabled('warn') and not log.isEnabled('info'))
+    log.path = vim.fn.tempname()
+    log.warn('first\nsecond', nil)
+    local lines = vim.fn.readfile(log.path)
+    assert(#lines == 1 and lines[1]:find('first\\nsecond nil', 1, true))
+    if vim.fn.has('win32') == 0 then
+        assert(vim.fn.getfperm(log.path) == 'rw-------')
+    end
+    vim.fn.delete(log.path)
+    log.path = log.path .. '/missing/ufo.log'
+    log.error('unwritable')
+    log.path = path
+    log.setLevel(vim.env.UFO_LOG)
+end
+
 local function run()
+    checkLogging()
     local buf = api.nvim_get_current_buf()
     api.nvim_buf_set_lines(buf, 0, -1, true, {'first', 'second', 'third', 'last', 'context'})
     vim.wo.foldlevel = 99

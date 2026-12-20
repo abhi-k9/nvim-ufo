@@ -1,5 +1,3 @@
----Read UFO_LOG at startup. Formatting provider results can be expensive, so
----each logging method checks the level before inspecting its arguments.
 ---@class UfoLog
 ---@field trace fun(...)
 ---@field debug fun(...)
@@ -7,85 +5,51 @@
 ---@field warn fun(...)
 ---@field error fun(...)
 ---@field path string
-local Log = {}
-local fn = vim.fn
+local Log = {path = vim.fs.joinpath(vim.fn.stdpath('cache'), 'ufo.log')}
 
----@type table<string, number>
-local levelMap
-local levelNr
-local defaultLevel
+local levels = {TRACE = 0, DEBUG = 1, INFO = 2, WARN = 3, ERROR = 4}
+local threshold
 
-local function getLevelNr(level)
-    local nr
-    if type(level) == 'number' then
-        nr = level
-    elseif type(level) == 'string' then
-        nr = levelMap[level:upper()]
-    else
-        nr = defaultLevel
+local function levelNumber(level)
+    if type(level) == 'number' then return level end
+    return type(level) == 'string' and levels[level:upper()] or levels.WARN
+end
+
+function Log.setLevel(level)
+    threshold = levelNumber(level)
+end
+
+function Log.isEnabled(level)
+    return levelNumber(level) >= threshold
+end
+
+local function write(level, ...)
+    local parts = {}
+    for i = 1, select('#', ...) do
+        local value = select(i, ...)
+        parts[i] = type(value) == 'string' and value or vim.inspect(value)
     end
-    return nr
-end
-
----
----@param l number|string
-function Log.setLevel(l)
-    levelNr = getLevelNr(l)
-end
-
----
----@param l number|string
----@return boolean
-function Log.isEnabled(l)
-    return getLevelNr(l) >= levelNr
-end
-
-local function inspect(v)
-    local s
-    local t = type(v)
-    if t == 'nil' then
-        s = 'nil'
-    elseif t ~= 'string' then
-        s = vim.inspect(v)
-    else
-        s = tostring(v)
+    -- Provider messages can contain newlines. Keep each entry on one line.
+    local message = table.concat(parts, ' '):gsub('\r', '\\r'):gsub('\n', '\\n')
+    local line = ('[%s] [%s] %s\n'):format(os.date('%Y-%m-%d %H:%M:%S'), level, message)
+    local uv = vim.uv
+    local fd = uv.fs_open(Log.path, 'a', 384) -- 0600 for new files
+    if fd then
+        uv.fs_write(fd, line, -1)
+        uv.fs_close(fd)
     end
-    return s
 end
 
-local function init()
-    local logDir = fn.stdpath('cache')
-    Log.path = vim.fs.joinpath(logDir, 'ufo.log')
-    local logDateFmt = '%y-%m-%d %T'
-
-    fn.mkdir(logDir, 'p')
-    levelMap = {TRACE = 0, DEBUG = 1, INFO = 2, WARN = 3, ERROR = 4}
-    defaultLevel = 3
-    Log.setLevel(vim.env.UFO_LOG)
-
-    for l in pairs(levelMap) do
-        Log[l:lower()] = function(...)
-            local argc = select('#', ...)
-            if argc == 0 or levelMap[l] < levelNr then
-                return
-            end
-            local msgTbl = {}
-            for i = 1, argc do
-                local arg = select(i, ...)
-                table.insert(msgTbl, inspect(arg))
-            end
-            local msg = table.concat(msgTbl, ' ')
-            local info = debug.getinfo(2, 'Sl')
-            local linfo = info.short_src:match('[^/]*$') .. ':' .. info.currentline
-
-            local fp = assert(io.open(Log.path, 'a+'))
-            local str = string.format('[%s] [%s] %s : %s\n', os.date(logDateFmt), l, linfo, msg)
-            fp:write(str)
-            fp:close()
+-- A missing cache directory, read-only profile or unprintable argument
+-- must not interrupt a buffer callback or change a provider's outcome.
+pcall(vim.fn.mkdir, vim.fs.dirname(Log.path), 'p')
+Log.setLevel(vim.env.UFO_LOG)
+for level, number in pairs(levels) do
+    Log[level:lower()] = function(...)
+        if number >= threshold and select('#', ...) > 0 then
+            pcall(write, level, ...)
         end
     end
 end
-
-init()
 
 return Log
