@@ -176,7 +176,7 @@ end
 ---@field [1] string text
 ---@field [2] string|number highlight
 
----@alias UfoTruncate fun(str: string, width: number): string
+---@alias UfoTruncate fun(str: string, width: number, startCol?: number): string
 
 ---A handler receives the captured header chunks, one-based inclusive line numbers
 ---and the text area's width in screen cells. truncate(text, width) returns the

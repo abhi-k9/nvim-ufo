@@ -31,7 +31,6 @@ local Decorator = {}
 local collection
 local bufnrSet
 local namespaces
-local handlerErrorMsg
 local debounced
 
 ---@diagnostic disable-next-line: unused-local
@@ -272,9 +271,10 @@ function Decorator:getVirtTextAndCloseFold(winid, lnum, endLnum, doRender)
             end,
             get_fold_virt_text = getFoldVirtText
         })
-        if not ok then
-            log.error(res)
-            res = {{handlerErrorMsg, 'Error'}}
+        if not ok or type(res) ~= 'table' then
+            -- Handler errors can include source text and absolute paths.
+            log.error('Fold text handler failed in buffer', bufnr, 'at line', lnum)
+            res = {{'UFO fold text handler failed', 'Error'}}
         end
         cached = {
             text = res, decorations = decorations, tick = tick, revision = fb.rangeRevision, endLnum = endLnum,
@@ -302,31 +302,28 @@ end
 
 ---@diagnostic disable-next-line: unused-local
 function Decorator.defaultVirtTextHandler(virtText, lnum, endLnum, width, truncate, ctx)
-    local newVirtText = {}
+    local result, used = {}, 0
     local suffix = ' ⋯ '
-    local sufWidth = fn.strdisplaywidth(suffix)
-    local targetWidth = width - sufWidth
-    local curWidth = 0
+    local available = width - fn.strdisplaywidth(suffix)
+    if available < 0 then
+        return {{truncate('⋯', width), 'UfoFoldedEllipsis'}}
+    end
     for _, chunk in ipairs(virtText) do
-        local chunkText = chunk[1]
-        local chunkWidth = fn.strdisplaywidth(chunkText)
-        if targetWidth > curWidth + chunkWidth then
-            table.insert(newVirtText, chunk)
-        else
-            chunkText = truncate(chunkText, targetWidth - curWidth)
-            local hlGroup = chunk[2]
-            table.insert(newVirtText, {chunkText, hlGroup})
-            chunkWidth = fn.strdisplaywidth(chunkText)
-            -- str width returned from truncate() may less than 2nd argument, need padding
-            if curWidth + chunkWidth < targetWidth then
-                suffix = suffix .. (' '):rep(targetWidth - curWidth - chunkWidth)
-            end
+        local size = fn.strdisplaywidth(chunk[1], used)
+        if used + size > available then
+            local text = truncate(chunk[1], available - used, used)
+            table.insert(result, {text, chunk[2]})
+            -- A double-width character can leave one cell unused.
+            local gap = available - used - fn.strdisplaywidth(text, used)
+            suffix = suffix .. (' '):rep(math.max(0, gap))
             break
         end
-        curWidth = curWidth + chunkWidth
+        table.insert(result, chunk)
+        used = used + size
+        if used == available then break end
     end
-    table.insert(newVirtText, {suffix, 'UfoFoldedEllipsis'})
-    return newVirtText
+    table.insert(result, {suffix, 'UfoFoldedEllipsis'})
+    return result
 end
 
 function Decorator:setVirtTextHandler(bufnr, handler)
@@ -339,7 +336,7 @@ end
 ---@return UfoFoldVirtTextHandler
 function Decorator:getVirtTextHandler(bufnr)
     bufnr = bufnr or api.nvim_get_current_buf()
-    return self.virtTextHandlers[bufnr]
+    return self.virtTextHandlers[bufnr] or config.options.fold_virt_text_handler or self.defaultVirtTextHandler
 end
 
 ---
@@ -369,6 +366,7 @@ function Decorator:initialize(namespace)
             self:resetCursorFoldedLineHighlightByBuf(bufnr)
         end
         self.winSessions = {}
+        self.virtTextHandlers = {}
     end))
     self.enableGetFoldVirtText = config.options.enable_get_fold_virt_text
     self.openFoldHlTimeout = config.options.open_fold_hl_timeout
@@ -391,17 +389,10 @@ function Decorator:initialize(namespace)
             cmd('redraw!')
         end
     end, self.disposables)
-    local virtTextHandler = config.options.fold_virt_text_handler or self.defaultVirtTextHandler
-    self.virtTextHandlers = setmetatable({}, {
-        __index = function(tbl, bufnr)
-            rawset(tbl, bufnr, virtTextHandler)
-            return virtTextHandler
-        end
-    })
+    self.virtTextHandlers = {}
     debounced = require('ufo.lib.debounce')(function()
         event:emit('RenderHold')
     end, 500)
-    handlerErrorMsg = 'UFO fold text handler failed. See ufo.log.'
     self.winSessions = setmetatable({}, {
         __index = function(tbl, winid)
             local o = window:new(winid)

@@ -110,19 +110,21 @@ end
 
 ---@param str string
 ---@param targetWidth number
+---@param startCol? number Screen column of the chunk, for tab stops.
 ---@return string
-function M.truncateStrByWidth(str, targetWidth)
-    -- str in `strdisplaywidth` need to be converted from Lua to VimScript
-    -- If a Lua string contains a NUL byte, it will be converted to a |Blob|.
+function M.truncateStrByWidth(str, targetWidth, startCol)
+    if targetWidth <= 0 then return '' end
+    -- Avoid passing NUL bytes to Vimscript as a Blob.
     str = str:gsub('%z', '^@')
-    if fn.strdisplaywidth(str) <= targetWidth then
+    startCol = startCol or 0
+    if fn.strdisplaywidth(str, startCol) <= targetWidth then
         return str
     end
     local width = 0
     local byteOff = 0
-    while true do
+    while byteOff < #str do
         local part = fn.strpart(str, byteOff, 1, true)
-        width = width + fn.strdisplaywidth(part)
+        width = width + fn.strdisplaywidth(part, startCol + width)
         if width > targetWidth then
             break
         end

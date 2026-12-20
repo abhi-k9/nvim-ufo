@@ -45,6 +45,11 @@ local function checkFallback(bufnr, ranges)
 end
 
 local function checkRendering()
+    local truncate = require('ufo.utils').truncateStrByWidth
+    assert(truncate('a\tb', 8) == 'a\t' and truncate('\tb', 7, 1) == '\t')
+    assert(truncate('你a', 2) == '你' and truncate('你', 1) == '')
+    local header = require('ufo.decorator').defaultVirtTextHandler
+    assert(header({{'text', 'Normal'}}, 1, 2, 1, truncate)[1][1] == '⋯')
     local buf = api.nvim_create_buf(false, true)
     local ns = api.nvim_create_namespace('ufo_test_rendering')
     api.nvim_buf_set_lines(buf, 0, -1, true, {'xy', ''})
