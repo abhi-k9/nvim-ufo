@@ -32,7 +32,7 @@ function Marker.getFolds(bufnr)
         cache.foldmarker = foldmarker
         hunks = {{1, cnt}}
     else
-        hunks = buf:buildMissingHunk(cache.lines, 1, cnt)
+        hunks = cache:missing(cnt)
     end
     local markerLines = cache.lines
     local startPat, endPat = unpack(vim.split(foldmarker, ',', {plain = true}))

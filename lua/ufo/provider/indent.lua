@@ -22,7 +22,7 @@ function Indent.getFolds(bufnr)
         cache.tabstop, cache.shiftWidth = ts, sw
         hunks = {{1, cnt}}
     else
-        hunks = buf:buildMissingHunk(cache.lines, 1, cnt)
+        hunks = cache:missing(cnt)
     end
     if sw == 0 then
         sw = ts

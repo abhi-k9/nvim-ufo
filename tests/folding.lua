@@ -113,6 +113,19 @@ local function checkProviderCaches(bufnr)
     api.nvim_buf_set_lines(bufnr, 1, 3, true, {'  updated }}}'})
     checkEnds(1, 1)
 
+    -- Move a cached suffix in both directions, including overlapping
+    -- replacements and a deletion that reaches the last line.
+    local batch = vim.fn['repeat']({'  middle'}, 1200)
+    api.nvim_buf_set_lines(bufnr, 1, 1, true, batch)
+    checkEnds(1201, 1201)
+    api.nvim_buf_set_lines(bufnr, 1, 1101, true, {'  shorter'})
+    checkEnds(102, 102)
+    api.nvim_buf_set_lines(bufnr, 2, -1, true, {'  last }}}'})
+    checkEnds(2, 2)
+    for _, name in ipairs({'indent', 'marker'}) do
+        assert(#require('ufo.provider.' .. name):getBuffer(bufnr).lines == 3)
+    end
+
     -- Both providers remove their last buffer and unsubscribe during BufDetach.
     ufo.detach(bufnr)
     assert(not require('ufo.provider.indent'):getBuffer(bufnr))

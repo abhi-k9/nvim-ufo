@@ -9,6 +9,47 @@ local uv = vim.uv
 ---@field version number
 ---@field hrtime number
 
+local Cache = {}
+Cache.__index = Cache
+
+-- Fetch contiguous gaps together. For many scattered edits a single
+-- buffer read is cheaper than one API call per missing span.
+function Cache:missing(count)
+    local hunks, first, missing = {}, nil, 0
+    for i = 1, count do
+        if not self.lines[i] then
+            first = first or i
+            missing = missing + 1
+        elseif first then
+            table.insert(hunks, {first, i - 1})
+            first = nil
+        end
+    end
+    if first then table.insert(hunks, {first, count}) end
+    if #hunks > 2 and missing > count / 4 then
+        return {{1, count}}
+    end
+    return hunks
+end
+
+-- on_lines uses zero-based exclusive ends. Move the unchanged suffix
+-- once, then mark replacement lines as missing in the one-based cache.
+local function changeLines(lines, first, last, newLast)
+    local delta = newLast - last
+    if delta ~= 0 then
+        local size = #lines
+        if table.move then
+            table.move(lines, last + 1, size, newLast + 1)
+        elseif delta > 0 then
+            for i = size, last + 1, -1 do lines[i + delta] = lines[i] end
+        else
+            for i = last + 1, size do lines[i + delta] = lines[i] end
+        end
+        for i = size + delta + 1, size do lines[i] = nil end
+    end
+    for i = first + 1, newLast do lines[i] = false end
+end
+
 -- Each provider owns its caches and subscribes only while it has buffers.
 -- Switching providers must not invalidate another provider's cached lines.
 local function new()
@@ -41,7 +82,7 @@ local function new()
             removeBuffer(bufnr)
             return
         end
-        cache.lines = cache.buf:handleLinesChanged(cache.lines, first, last, lastUpdated)
+        changeLines(cache.lines, first, last, lastUpdated)
     end
 
     ---@return UfoLineCache?
@@ -60,7 +101,7 @@ local function new()
             event:on('BufDetach', removeBuffer, subscriptions)
             event:on('BufReload', removeBuffer, subscriptions)
         end
-        local cache = {buf = buf, lines = {}, version = 0, hrtime = uv.hrtime()}
+        local cache = setmetatable({buf = buf, lines = {}, version = 0, hrtime = uv.hrtime()}, Cache)
         buffers[bufnr] = cache
         return cache
     end
