@@ -115,13 +115,10 @@ function Preview:trace(bufnr)
         col = s and col - 1 or 0
     end
     local topline, topfill = utils.evaluateTopline(self.winid, lnum, lineSize)
-    utils.restView(0, {
-        lnum = lnum,
-        col = col,
-        topline = topline,
-        topfill = topfill,
-        curswant = utils.curswant(self.bufnr, lnum, col + 1)
-    })
+    -- Let Neovim translate the byte column to a desired screen column,
+    -- including wide characters and window-local tab settings.
+    api.nvim_win_set_cursor(self.winid, {lnum, col})
+    utils.restView(self.winid, {topline = topline, topfill = topfill})
 end
 
 function Preview:winCall(executor)

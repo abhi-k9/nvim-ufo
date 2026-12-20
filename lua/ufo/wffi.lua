@@ -14,25 +14,6 @@ end
 
 ---
 ---@param winid number
----@param lnum number
----@return number
-function M.plinesWin(winid, lnum)
-    local wp = findWin(winid)
-    return C.plines_win(wp, lnum, true)
-end
-
----
----@param winid number
----@param lnum number
----@param winheight boolean
----@return number
-function M.plinesWinNofill(winid, lnum, winheight)
-    local wp = findWin(winid)
-    return C.plines_win_nofill(wp, lnum, winheight)
-end
-
----
----@param winid number
 function M.clearFolds(winid)
     local wp = findWin(winid)
     C.clearFolding(wp)
@@ -75,14 +56,9 @@ local function init()
         void clearFolding(win_T *win);
         void changed_window_setting(win_T *wp);
         void foldCreate(win_T *wp, pos_T start, pos_T end);
-
-        int plines_win(win_T *wp, linenr_T lnum, bool winheight);
-        int plines_win_nofill(win_T *wp, linenr_T lnum, bool winheight);
     ]])
     CPos_T = ffi.typeof('pos_T')
 
-    jit.off(M.plinesWin, true)
-    jit.off(M.plinesWinNofill, true)
     jit.off(M.clearFolds, true)
     jit.off(M.createFolds, true)
 end

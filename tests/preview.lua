@@ -96,6 +96,27 @@ local function checkScroll(height)
     preview.close()
 end
 
+local function checkView()
+    local ns = api.nvim_create_namespace('ufo_test_fill')
+    api.nvim_buf_set_extmark(buf, ns, 1, 0, {
+        virt_lines = {{{'above', 'Normal'}}, {{'above', 'Normal'}}},
+        virt_lines_above = true
+    })
+    local evaluate = require('ufo.utils').evaluateTopline
+    local top, fill = evaluate(source, 3, 2)
+    assert(top == 2 and fill == 1, 'lost partially visible virtual lines')
+    api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    local prefix = '界界'
+    api.nvim_buf_set_lines(buf, 3, 5, true, {prefix .. 'x', '0123456789'})
+    local win = assert(peek(true))
+    api.nvim_win_set_cursor(win, {2, #prefix})
+    trace(win)
+    assert(api.nvim_win_get_cursor(source)[2] == #prefix)
+    preview.close()
+    vim.cmd('normal! j')
+    assert(api.nvim_win_get_cursor(source)[2] == 4, 'trace counted UTF-8 bytes as screen cells')
+end
+
 local function checkReload()
     local path = fn.tempname()
     api.nvim_buf_set_name(buf, path)
@@ -116,6 +137,7 @@ local function run()
     ufo.setup({provider_selector = function() return '' end})
     checkMatches()
     checkSource()
+    checkView()
     checkScroll(4)
     checkScroll(1)
     checkReload()
