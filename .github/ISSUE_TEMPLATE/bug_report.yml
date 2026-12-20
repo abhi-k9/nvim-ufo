@@ -1,64 +1,44 @@
-name: Bug Report
-description: File a bug report
+name: Bug report
+description: Report a reproducible problem with the maintained UFO fork
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to fill out this bug report!
+        Please use a small synthetic file. Remove private code, paths,
+        credentials and server messages from screenshots and logs.
   - type: input
     attributes:
-      label: 'Neovim version (nvim -v | head -n1)'
-      placeholder: 'NVIM v0.12.6'
+      label: Neovim version and operating system
+      placeholder: Neovim 0.13.0 on Linux
     validations:
       required: true
   - type: input
     attributes:
-      label: 'Operating system/version'
-      placeholder: 'macOS 11.5'
+      label: UFO revision
+      description: Copy the commit from your lockfile or run `git rev-parse HEAD` in the plugin checkout.
     validations:
       required: true
   - type: textarea
     attributes:
-      label: 'How to reproduce the issue'
+      label: Steps to reproduce
       description: |
-        How do you trigger this bug? Please walk us through it step by step.
-        Log path: `~/.cache/nvim/ufo.log`
-      value: |
-        `cat mini.lua`
-        ```lua
-        -- Use Vim packages install the plugin, also work with some plugins manager such as packer.nvim
-        vim.o.packpath = '~/.local/share/nvim/site'
-        vim.cmd('packadd nvim-ufo')
-
-        -- Setting
-        vim.o.foldcolumn = '1'
-        vim.o.foldlevel = 99
-        vim.o.foldlevelstart = -1
-        vim.o.foldenable = true
-
-        local ufo = require('ufo')
-        ufo.setup()
-        vim.keymap.set('n', 'zR', ufo.openAllFolds)
-        vim.keymap.set('n', 'zM', ufo.closeAllFolds)
-        ```
-        `nvim --clean +'so mini.lua'`
-
-        1.
-        2.
-        3.
-        ...
-    validations:
-      required: true
-
-  - type: textarea
-    attributes:
-      label: 'Expected behavior'
-      description: 'Describe the behavior you expect. May include logs, images, or videos.'
+        From the UFO checkout, try the example below. Include your minimal
+        setup, sample text, keys and the relevant output of `:UfoInspect`.
+      placeholder: |
+        nvim -u NONE -i NONE --cmd 'set rtp^=.' lua/ufo/main.lua
+        :setlocal shiftwidth=4 foldlevel=99
+        :lua require('ufo').setup({provider_selector = {'indent'}})
+        :UfoInspect
     validations:
       required: true
   - type: textarea
     attributes:
-      label: 'Actual behavior'
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Actual behavior
     validations:
       required: true
