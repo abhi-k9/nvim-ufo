@@ -16,10 +16,10 @@ function CocClient.action(action, ...)
     local args = {...}
     return promise.new(function(resolve, reject)
         table.insert(args, function(err, res)
-            if err ~= vim.NIL then
+            if err ~= nil and err ~= vim.NIL then
                 if type(err) == 'string' and
                     (err:match('service not started') or err:match('Plugin not ready')) then
-                    resolve()
+                    reject('UfoFallbackException')
                 else
                     reject(err)
                 end

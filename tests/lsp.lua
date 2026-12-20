@@ -65,6 +65,16 @@ local function run()
     waitFor(first, 'indent')
     -- Coc readiness applies to both buffers, even after native LSP was used.
     local coc = require('ufo.provider.lsp.coc')
+    local original = vim.fn.CocActionAsync
+    vim.fn.CocActionAsync = function(_, _, _, callback)
+        callback('Plugin not ready')
+    end
+    coc.handleInitNotify()
+    local doneFallback
+    fold.update(first):thenCall(function() doneFallback = true end)
+    assert(vim.wait(1000, function() return doneFallback end))
+    assert(fold.get(first).selectedProvider == 'indent', 'Coc startup blocked fallback')
+    vim.fn.CocActionAsync = original
     coc.runCommand = function(command)
         assert(command == 'ufo.foldingRange')
         return require('ufo.promise').resolve({{startLine = 0, endLine = 2}})
