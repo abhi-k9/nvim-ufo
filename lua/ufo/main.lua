@@ -61,8 +61,11 @@ local function createEvents()
             local winid = api.nvim_get_current_win()
             if vim.wo[winid].foldenable and not utils.isDiffOrMarkerFold(winid) then
                 local buf = api.nvim_win_get_buf(winid)
+                local owner = fold.get(buf)
+                if not owner then return end
                 vim.schedule(function()
-                    if enabled and utils.isWinValid(winid) and api.nvim_win_get_buf(winid) == buf then
+                    if enabled and fold.get(buf) == owner and utils.isWinValid(winid)
+                        and api.nvim_win_get_buf(winid) == buf then
                         event:emit('FoldWindowEnabled', buf)
                     end
                 end)
@@ -219,7 +222,7 @@ end
 function M.hasAttached(bufnr)
     bufnr = bufnr or api.nvim_get_current_buf()
     local buf = bufmanager:get(bufnr)
-    return buf and buf.attached
+    return buf ~= nil and buf.attached
 end
 
 function M.attach(bufnr)

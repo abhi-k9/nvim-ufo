@@ -109,7 +109,13 @@ function Fold.update(bufnr)
         return promise.resolve()
     end
     fb.queuedUpdate = nil
-    if manager:isFoldMethodsDisabled(fb) then
+    local revision = fb.rangeRevision
+    local disabled = manager:isFoldMethodsDisabled(fb)
+    -- A user selector can pause, detach or apply explicit ranges itself.
+    if manager:get(bufnr) ~= fb or fb.status == 'stop' or fb.rangeRevision ~= revision then
+        return promise.resolve()
+    end
+    if disabled then
         fb:cancelRequest()
         fb.selectedProvider = nil
         fb.version = -1

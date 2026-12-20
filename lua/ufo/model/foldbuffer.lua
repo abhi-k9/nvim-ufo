@@ -84,7 +84,9 @@ function FoldBuffer:cancelRequest()
 end
 
 function FoldBuffer:reset(clear)
-    self.status = 'start'
+    -- A reload invalidates computed ranges, but an explicit pause still
+    -- belongs to this attachment until the caller resumes it.
+    self.status = self.status == 'stop' and 'stop' or 'start'
     self.providers = nil
     self.selectedProvider = nil
     self.version = 0

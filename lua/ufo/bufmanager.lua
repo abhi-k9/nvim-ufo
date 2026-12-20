@@ -9,7 +9,7 @@ local utils = require('ufo.utils')
 ---@field initialized boolean
 ---@field buffers UfoBuffer[]
 ---@field disposables UfoDisposable[]
-local BufferManager = {}
+local BufferManager = {buffers = {}}
 
 local function attach(self, bufnr)
     -- An explicit detach survives BufWinEnter until the user attaches the buffer again.
@@ -105,12 +105,13 @@ function BufferManager:dispose()
 end
 
 function BufferManager:attach(bufnr)
+    if not self.initialized or not utils.isBufLoaded(bufnr) then return end
     self.bufDetachSet[bufnr] = nil
     attach(self, bufnr)
 end
 
 function BufferManager:detach(bufnr)
-    if not api.nvim_buf_is_valid(bufnr) then
+    if not self.initialized or not api.nvim_buf_is_valid(bufnr) then
         return
     end
     self.bufDetachSet[bufnr] = true

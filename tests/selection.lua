@@ -49,6 +49,16 @@ local function run()
     assert(calls == before, 'stale FileType refresh after explicit apply')
     ufo.disable()
 
+    -- Selectors can opt out synchronously while an update is starting.
+    local ran = false
+    ufo.setup({provider_selector = function(id)
+        ufo.disableFold(id)
+        return {function() ran = true end}
+    end})
+    fold.update(buf)
+    assert(not ran and fold.get(buf).status == 'stop')
+    ufo.disable()
+
     -- The bundled vimdoc parser ships without a folds.scm file. A query
     -- registered later in memory must be visible without reattaching.
     vim.bo.filetype = 'vimdoc'

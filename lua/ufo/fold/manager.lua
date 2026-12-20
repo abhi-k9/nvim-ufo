@@ -12,6 +12,7 @@ local log = require('ufo.lib.log')
 ---@class UfoFoldBufferManager
 ---@field initialized boolean
 ---@field buffers UfoFoldBuffer[]
+---@field paused table<number, boolean>
 ---@field providerSelector function
 ---@field closeKindsMap table<string,UfoFoldingRangeKind[]>
 ---@field disposables UfoDisposable[]
@@ -32,6 +33,7 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
     self.closeCurrentLineFoldsMap = closeCurrentLineFoldsMap
     self.buffers = {}
     self.initialized = true
+    self.paused = {}
     self.disposables = {}
     table.insert(self.disposables, disposable:create(function()
         for _, fb in pairs(self.buffers) do
@@ -40,9 +42,17 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
         self.buffers = {}
         self.initialized = false
     end))
-    event:on('BufDetach', function(bufnr)
+    event:on('BufDetach', function(bufnr, textlock)
         local fb = self:get(bufnr)
+        -- :edit! can unload and reattach the same buffer synchronously.
+        -- Carry only the pause across that turn, never the old model.
+        local paused = self.paused
+        paused[bufnr] = nil
         if fb then
+            if textlock and fb.status == 'stop' then
+                paused[bufnr] = true
+                vim.schedule(function() paused[bufnr] = nil end)
+            end
             fb:dispose()
         end
         self.buffers[bufnr] = nil
@@ -50,7 +60,7 @@ function FoldBufferManager:initialize(namespace, selector, closeKindsMap, closeC
     event:on('BufReload', function(bufnr)
         local fb = self:get(bufnr)
         if fb then
-            fb:dispose()
+            fb:reset(true)
         end
     end, self.disposables)
 
@@ -70,6 +80,10 @@ function FoldBufferManager:attach(bufnr)
     local fb = self:get(bufnr)
     if not fb then
         self.buffers[bufnr] = buffer:new(bufmanager:get(bufnr), self.ns)
+        if self.paused[bufnr] then
+            self.paused[bufnr] = nil
+            self.buffers[bufnr].status = 'stop'
+        end
     end
     return not fb
 end
