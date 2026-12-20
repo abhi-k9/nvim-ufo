@@ -22,6 +22,15 @@ function FoldingRange.new(startLine, endLine, startCharacter, endCharacter, kind
     return o
 end
 
+-- Validate zero-based rows before converting them to Ex addresses or C
+-- integers. Single-line ranges can be visible with foldminlines=0.
+function FoldingRange.isValid(range, count)
+    if type(range) ~= 'table' then return false end
+    local first, last = range.startLine, range.endLine
+    return type(first) == 'number' and type(last) == 'number'
+        and first >= 0 and first <= last and last < count and first % 1 == 0 and last % 1 == 0
+end
+
 ---
 ---@param ranges UfoFoldingRange[]
 function FoldingRange.sortRanges(ranges)

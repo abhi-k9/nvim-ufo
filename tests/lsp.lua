@@ -9,7 +9,7 @@ local function clientFor(buf)
     function client:request(method, params, callback, requestedBuf)
         assert(method == 'textDocument/foldingRange' and requestedBuf == buf)
         table.insert(requests, buf)
-        callback(nil, {{startLine = 0, endLine = 2}})
+        callback(nil, {{}, {startLine = 1, endLine = 999}, {startLine = 0, endLine = 2}})
         return true, 1
     end
     return client
@@ -57,6 +57,7 @@ local function run()
     attached[first] = clientFor(first)
     api.nvim_exec_autocmds('LspAttach', {buffer = first})
     waitFor(first, 'lsp')
+    assert(#fold.get(first).foldRanges == 1 and fold.get(first).foldRanges[1].endLine == 2)
     assert(fold.get(second).selectedProvider == 'indent' and requests[#requests] == first)
     -- Neovim fires LspDetach before removing the client from the registry.
     api.nvim_exec_autocmds('LspDetach', {buffer = first})

@@ -1,68 +1,48 @@
----@diagnostic disable: undefined-field
----@class UfoWffi
+-- Keep the private ABI confined to the fast fold driver. A build without
+-- these exports can still use the Ex driver. Resolve every symbol at load
+-- time, before an update can clear any window's existing folds.
+local ffi = require('ffi')
+ffi.cdef([[
+    typedef struct window_S win_T;
+    typedef struct { int type; char *msg; } UfoError;
+    typedef struct { int32_t lnum; int col; int coladd; } UfoPosition;
+
+    win_T *find_window_by_handle(int window, UfoError *err);
+    void clearFolding(win_T *win);
+    void changed_window_setting(win_T *wp);
+    void foldCreate(win_T *wp, UfoPosition start, UfoPosition end);
+]])
+
+local position = ffi.typeof('UfoPosition')
+local findWindow = ffi.C.find_window_by_handle
+local clear = ffi.C.clearFolding
+local changed = ffi.C.changed_window_setting
+local create = ffi.C.foldCreate
 local M = {}
 
-local C
-local ffi
-
-local CPos_T
-
 local function findWin(winid)
-    local err = ffi.new('Error')
-    return C.find_window_by_handle(winid, err)
+    -- OptionSet handlers can close a window between the two creation passes.
+    assert(vim.api.nvim_win_is_valid(winid), 'Fold window is no longer valid')
+    local wp = findWindow(winid, ffi.new('UfoError', -1))
+    assert(wp ~= nil, 'Cannot find fold window')
+    return wp
 end
 
----
----@param winid number
 function M.clearFolds(winid)
     local wp = findWin(winid)
-    C.clearFolding(wp)
-    C.changed_window_setting(wp)
+    clear(wp)
+    changed(wp)
 end
 
----
----@param winid number
----@param ranges table<number, number[]> list of line range
 function M.createFolds(winid, ranges)
     local wp = findWin(winid)
-    local s, e = CPos_T(), CPos_T()
-    for _, p in ipairs(ranges) do
-        s.lnum = p[1]
-        e.lnum = p[2]
-        C.foldCreate(wp, s, e)
+    local first, last = position(), position()
+    for _, pair in ipairs(ranges) do
+        first.lnum, last.lnum = pair[1], pair[2]
+        create(wp, first, last)
     end
 end
 
-local function init()
-    ffi = require('ffi')
-    setmetatable(M, {__index = ffi})
-    C = ffi.C
-    -- Match the Neovim C definition. linenr_T also determines the layout of
-    -- pos_T, which foldCreate receives by value.
-    ffi.cdef([[
-        typedef int32_t linenr_T;
-        typedef struct window_S win_T;
-        typedef int colnr_T;
-
-        typedef struct {} Error;
-        win_T *find_window_by_handle(int window, Error *err);
-
-        typedef struct {
-            linenr_T lnum;
-            colnr_T col;
-            colnr_T coladd;
-        } pos_T;
-
-        void clearFolding(win_T *win);
-        void changed_window_setting(win_T *wp);
-        void foldCreate(win_T *wp, pos_T start, pos_T end);
-    ]])
-    CPos_T = ffi.typeof('pos_T')
-
-    jit.off(M.clearFolds, true)
-    jit.off(M.createFolds, true)
-end
-
-init()
-
+jit.off(M.clearFolds, true)
+jit.off(M.createFolds, true)
 return M

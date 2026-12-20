@@ -169,6 +169,13 @@ local function run()
     requests[#requests](newer)
     settle(update)
     assert(fb.foldRanges == newer, 'latest response was held behind an older request')
+    for _, invalid in ipairs({
+        {startLine = -1, endLine = 2}, {startLine = 1.5, endLine = 2},
+        {startLine = 0, endLine = 4}, {startLine = 2, endLine = 1}, {startLine = 1}
+    }) do
+        local valid, reason = pcall(ufo.applyFolds, bufnr, {older[1], invalid})
+        assert(not valid and tostring(reason):find('index 2') and fb.foldRanges == newer)
+    end
     assert(vim.fn.foldlevel(3) == 1 and vim.fn.foldclosed(3) == -1, 'filetype override lost')
     requests[#requests - 1](older)
     settle(previous)

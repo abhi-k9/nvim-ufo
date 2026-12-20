@@ -24,9 +24,12 @@ local function convertToFoldRanges(ranges, closed)
     return foldRanges
 end
 
----@class UfoFoldDriverBase
-local FoldDriverBase = {}
-FoldDriverBase.__index = FoldDriverBase
+local Driver = {}
+local native
+if jit then
+    local ok, module = pcall(require, 'ufo.wffi')
+    if ok then native = module end
+end
 
 local function takeClosedAt(line, closed)
     while vim.fn.foldclosed(line) == line do
@@ -37,7 +40,7 @@ end
 
 -- Read window-local state immediately before rebuilding the folds. Opening each
 -- closed level reveals nested folds, including levels that share a header.
-function FoldDriverBase:takeClosedRanges(previousRangeCount)
+function Driver:takeClosedRanges(previousRangeCount)
     local closed = {}
     if vim.wo.foldmethod ~= 'manual' then
         return closed
@@ -82,75 +85,35 @@ local function closedFoldRanges(closed)
     return ranges
 end
 
----@class UfoFoldDriverFFI:UfoFoldDriverBase
----@field _wffi UfoWffi
-local FoldDriverFFI = {}
-FoldDriverFFI.__index = FoldDriverFFI
-setmetatable(FoldDriverFFI, FoldDriverBase)
-
-function FoldDriverFFI:new(wffi)
-    local o = setmetatable({}, self)
-    self._wffi = wffi
-    return o
+local function createFolds(winid, ranges)
+    if #ranges == 0 then return end
+    if native then return native.createFolds(winid, ranges) end
+    local commands = {}
+    for i, pair in ipairs(ranges) do
+        commands[i] = ('%d,%dfold'):format(pair[1], pair[2])
+    end
+    cmd(table.concat(commands, '|'))
 end
 
----
----@param winid number
----@param ranges UfoFoldingRange[]
----@param closed number[][] Zero-based inclusive pairs to recreate as closed folds.
-function FoldDriverFFI:createFolds(winid, ranges, closed)
+-- Both drivers build open folds first and restore the user's foldlevel
+-- before recreating closed folds. zE requires manual folding on entry.
+function Driver:createFolds(winid, ranges, closed)
     utils.winCall(winid, function()
         local wo = vim.wo
         local level = wo.foldlevel
-        self._wffi.clearFolds(winid)
-        local foldRanges = convertToFoldRanges(ranges, closed)
-        self._wffi.createFolds(winid, foldRanges)
         wo.foldmethod = 'manual'
+        if native then
+            native.clearFolds(winid)
+        else
+            local view = utils.saveView(0)
+            cmd('normal! zE')
+            utils.restView(0, view)
+        end
+        createFolds(winid, convertToFoldRanges(ranges, closed))
         wo.foldenable = true
         wo.foldlevel = level
-        foldRanges = closedFoldRanges(closed)
-        self._wffi.createFolds(winid, foldRanges)
+        createFolds(winid, closedFoldRanges(closed))
     end)
 end
 
----@class UfoFoldDriverNonFFI:UfoFoldDriverBase
-local FoldDriverNonFFI = {}
-FoldDriverNonFFI.__index = FoldDriverNonFFI
-setmetatable(FoldDriverNonFFI, FoldDriverBase)
-
-function FoldDriverNonFFI:new()
-    local o = setmetatable({}, self)
-    return o
-end
-
----
----@param winid number
----@param ranges UfoFoldingRange[]
----@param closed number[][] Zero-based inclusive pairs to recreate as closed folds.
-function FoldDriverNonFFI:createFolds(winid, ranges, closed)
-    utils.winCall(winid, function()
-        local level = vim.wo.foldlevel
-        local cmds = {}
-        local foldRanges = convertToFoldRanges(ranges, closed)
-        for _, r in ipairs(foldRanges) do
-            table.insert(cmds, ('%d,%d:fold'):format(r[1], r[2]))
-        end
-        local view = utils.saveView(0)
-        cmd('norm! zE')
-        utils.restView(0, view)
-        table.insert(cmds, 'setl foldmethod=manual')
-        table.insert(cmds, 'setl foldenable')
-        table.insert(cmds, 'setl foldlevel=' .. level)
-        foldRanges = closedFoldRanges(closed)
-        for _, r in ipairs(foldRanges) do
-            table.insert(cmds, ('%d,%dfold'):format(r[1], r[2]))
-        end
-        cmd(table.concat(cmds, '|'))
-    end)
-end
-
-if jit then
-    return FoldDriverFFI:new(require('ufo.wffi'))
-end
-
-return FoldDriverNonFFI:new()
+return Driver

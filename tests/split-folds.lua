@@ -108,7 +108,9 @@ local function checkHeaders()
     ufo.setFoldVirtTextHandler(buf, function(_, _, _, width, _, ctx)
         return {{('%d/%d/%s'):format(ctx.winid, width, ctx.get_fold_kind()), 'Normal'}}
     end)
+    vim.wo.foldmethod = 'indent'
     ufo.applyFolds(buf, {{startLine = 0, endLine = 2, kind = 'region'}})
+    assert(vim.wo.foldmethod == 'manual' and vim.fn.foldlevel(3) == 1)
     vim.cmd('1foldclose | redraw!')
     local first = api.nvim_get_current_win()
     vim.cmd('vsplit | vertical resize 30 | redraw! | redraw!')

@@ -61,14 +61,16 @@ function NvimClient.requestFoldingRange(bufnr, kind, owner)
         if not client then
             error('UfoFallbackException')
         end
+        local lineCount = vim.api.nvim_buf_line_count(bufnr)
         local params = {textDocument = util.make_text_document_params(bufnr)}
         resolve(NvimClient.request(client, 'textDocument/foldingRange', params, bufnr, owner)
             :thenCall(function(ranges)
-                if not ranges then
+                if not ranges or ranges == vim.NIL then
                     return {}
                 end
                 ranges = vim.tbl_filter(function(o)
-                    return (not kind or kind == o.kind) and o.startLine < o.endLine
+                    return foldingrange.isValid(o, lineCount) and o.startLine < o.endLine
+                        and (not kind or kind == o.kind)
                 end, ranges)
                 foldingrange.sortRanges(ranges)
                 return ranges

@@ -6,6 +6,7 @@ local disposable = require('ufo.lib.disposable')
 local bufmanager = require('ufo.bufmanager')
 local utils = require('ufo.utils')
 local driver = require('ufo.fold.driver')
+local foldingrange = require('ufo.model.foldingrange')
 local log = require('ufo.lib.log')
 
 ---@class UfoFoldBufferManager
@@ -132,6 +133,14 @@ function FoldBufferManager:applyFoldRanges(bufnr, ranges, manual)
     -- Save a provider result even when no window can accept it. A later
     -- BufWinEnter can reuse these ranges while the changedtick matches.
     if ranges then
+        -- Reject a malformed batch before altering the previous snapshot
+        -- or opening any closed folds in the first split.
+        local count = fb:lineCount()
+        for i, range in ipairs(ranges) do
+            if not foldingrange.isValid(range, count) then
+                error(('Invalid folding range at index %d for %d lines'):format(i, count))
+            end
+        end
         -- An explicit apply supersedes any pending provider response, even
         -- for the same changedtick or a buffer with no eligible window.
         if manual then
