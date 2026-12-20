@@ -3,47 +3,9 @@
 nvim-ufo finds foldable ranges in a buffer, highlights closed fold headers, and lets you
 preview hidden lines before deciding which fold to open.
 
-To run the plugin from a checkout, trace a fold update, or run the tests, see the
-[contributor guide](CONTRIBUTING.md).
-
-<https://user-images.githubusercontent.com/17562139/173796287-9842fb3a-37c2-47fb-8968-6e7600c0fcef.mp4>
-
-To use the fold column icons from the demo, choose a font with these glyphs.
-
-```lua
-vim.o.fillchars = 'eob: ,fold: ,foldopen:,foldsep: ,foldclose:'
-```
-
----
-
-## Table of contents
-
-- [Table of contents](#table-of-contents)
-- [Features](#features)
-- [Quickstart](#quickstart)
-  - [Requirements](#requirements)
-  - [Installation](#installation)
-  - [Minimal configuration](#minimal-configuration)
-  - [Usage](#usage)
-- [Documentation](#documentation)
-  - [How does nvim-ufo get the folds?](#how-does-nvim-ufo-get-the-folds)
-  - [Configuration options](#configuration-options)
-  - [Preview mappings](#preview-mappings)
-  - [Commands](#commands)
-  - [API](#api)
-  - [Highlight groups](#highlight-groups)
-- [Advanced configuration](#advanced-configuration)
-  - [Customize configuration](#customize-configuration)
-  - [Customize fold text](#customize-fold-text)
-- [Feedback](#feedback)
-- [License](#license)
-
-## Features
-
-- Use folding ranges from a language server, Tree-sitter, indentation, or markers.
-- Select providers by filetype and try a fallback when a provider is unavailable.
-- Keep independent folds in splits showing the same buffer.
-- Preview a closed fold, navigate its nested ranges, and jump to a hidden line.
+[Quickstart](#quickstart) · [Providers](#how-does-nvim-ufo-get-the-folds) ·
+[Options](#configuration-options) · [Preview keys](#preview-mappings) ·
+[Commands](#commands) · [Lua API](#api) · [Contributing](CONTRIBUTING.md)
 
 ## Quickstart
 
@@ -60,12 +22,6 @@ Add this plugin specification to your lazy.nvim plugin list.
 { 'abhi-k9/nvim-ufo', opts = {} }
 ```
 
-With Packer, add this declaration inside the startup function.
-
-```lua
-use 'abhi-k9/nvim-ufo'
-```
-
 **Upgrading from a previous version**
 
 Update UFO before removing `kevinhwang91/promise-async` from its dependencies.
@@ -76,7 +32,7 @@ Keep the library if another plugin or your own code still imports `promise` or
 
 The lazy.nvim example above calls `setup()` for you. To add the options and
 mappings below, use this block in a `config = function() ... end` callback
-instead of `opts = {}`. With Packer, run it after the plugin loads.
+in place of `opts = {}`. With other managers, run it after the plugin loads.
 
 ```lua
 local ufo = require('ufo')
@@ -112,8 +68,9 @@ Open `:help ufo` inside Neovim for setup, troubleshooting, and the Lua API.
 ### How does nvim-ufo get the folds?
 
 On each update, UFO requests one set of ranges for the buffer and applies it to
-eligible windows showing that buffer. Each split keeps its own open and closed folds. Windows with folding disabled
-or with `foldmethod=diff` or `marker` keep their native folding behavior.
+eligible windows showing that buffer. Each split keeps its own open and closed
+folds and renders its headers at the available width. Windows with folding
+disabled or with `foldmethod=diff` or `marker` keep native folding.
 
 Providers run in order. The default is `{'lsp', 'indent'}`. This configuration tries LSP, then
 Tree-sitter, then indentation.
@@ -132,9 +89,10 @@ Other errors propagate. Use `:UfoInspect` to see the configured order and select
 
 If no LSP adapter is ready, UFO immediately tries the next provider.
 Attaching or detaching a Neovim client with folding support refreshes
-the affected buffer. A hover-only client leaves your closed folds alone. Starting or stopping the Coc folding extension refreshes all buffers
-that use the LSP provider. A late response cannot overwrite a newer provider
-request or a later call to `ufo.applyFolds(bufnr, ranges)`.
+the affected buffer. A hover-only client leaves your closed folds alone.
+Starting or stopping the Coc folding extension refreshes buffers that use LSP.
+A late response cannot overwrite a newer provider request or a later call
+to `ufo.applyFolds(bufnr, ranges)`.
 
 For built-in Neovim LSP, the attached server must support
 `textDocument/foldingRange`. If your client configuration needs to advertise
@@ -153,7 +111,9 @@ vim.lsp.enable('gopls')
 ```
 
 UFO can also use an initialized coc.nvim client.
-To opt out of provider folding for a filetype, return `''` from the selector.
+For large files or manual folds, return `''` from the selector. UFO skips
+provider requests and keeps decorations and previews available. Use
+`:UfoDetach` to stop managing the buffer entirely.
 
 #### Tree-sitter fold queries
 
@@ -194,27 +154,22 @@ and `fillchars` if those options still have the values UFO installed.
 
 ### Preview mappings
 
-<!-- markdownlint-disable MD013 -->
+| Action in `preview.mappings` | Default | Effect |
+| --- | --- | --- |
+| `switch` | `<Tab>` | Switch between the source and preview. |
+| `trace` | `<CR>` | Open the fold and jump to the preview cursor, or the first visible line below the pinned header from the source. |
+| `close` | `q` | Dismiss the preview. |
+| `parentFold` | `[f` | Show the enclosing fold. |
+| `childFold` | `]f` | Show the child at the preview cursor or the next child below it. |
+| `scrollE`, `scrollY` | `<C-E>`, `<C-Y>` | Scroll down or up one line. |
+| `scrollF`, `scrollB` | Unset | Scroll forward or back a page. |
+| `scrollD`, `scrollU` | Unset | Scroll down or up half a page. |
+| `jumpTop`, `jumpBot` | Unset | Jump to the top or bottom of the preview. |
 
-| Function | Action                                                                                         | Def Key |
-| -------- | ---------------------------------------------------------------------------------------------- | ------- |
-| scrollB  | Type `CTRL-B` in preview window                                                                |         |
-| scrollF  | Type `CTRL-F` in preview window                                                                |         |
-| scrollU  | Type `CTRL-U` in preview window                                                                |         |
-| scrollD  | Type `CTRL-D` in preview window                                                                |         |
-| scrollE  | Type `CTRL-E` in preview window                                                                | `<C-E>` |
-| scrollY  | Type `CTRL-Y` in preview window                                                                | `<C-Y>` |
-| jumpTop  | Jump to top region in preview window                                                           |         |
-| jumpBot  | Jump to bottom region in preview window                                                        |         |
-| parentFold | Preview the nearest enclosing fold and keep the current line in view | `[f` |
-| childFold | Preview the child containing the preview cursor, or the next child below it | `]f` |
-| close    | In normal window: Close preview window<br>In preview window: Close preview window              | `q`     |
-| switch   | In normal window: Go to preview window<br>In preview window: Go to normal window               | `<Tab>` |
-| trace    | In normal window: Trace code based on topline<br>In preview window: Trace code based on cursor | `<CR>`  |
+Scroll and jump mappings control the preview from the source window. Inside
+the preview, use normal motions, the mouse wheel or a double-click to trace.
 
-<!-- markdownlint-enable MD013-->
-
-The preview shows the enclosing fold headers in its title, or in Neovim's message area
+The preview shows enclosing headers in its title or in Neovim's message area
 when the preview has no border. Use the hierarchy mappings from the source
 or preview window. Moving between ranges keeps the source cursor and folds in place.
 Set either mapping to an empty string in `preview.mappings` to disable it.
@@ -226,15 +181,8 @@ By default, previews include one following line when available, except for
 comment folds. Pass `false` as the second argument to
 `peekFoldedLinesUnderCursor` to omit that line.
 
-The preview also supports these mouse actions.
-
-1. `<ScrollWheelUp>` and `<ScrollWheelDown>`: Scroll preview window.
-2. `<2-LeftMouse>`: Same as `trace` action in preview window.
-
-Tracing opens the fold recursively. Press `<CR>` in the preview to jump to
-its cursor, or in the source window to jump to the first visible line below
-the pinned header. Set `preview.win_config.maxheight` to a positive integer.
-A one-row preview omits the pinned header so you can read and trace that row.
+Set `preview.win_config.maxheight` to a positive integer. A one-row preview
+omits the pinned header so you can read and trace that row.
 
 ### Commands
 
@@ -253,174 +201,40 @@ Call public functions on `require('ufo')`. For example,
 ID if the cursor is on a closed fold. See `:help nvim-ufo-api` for range
 coordinates and return values when writing a provider. [Annotated Lua API](./lua/ufo.lua)
 
-For custom providers, `require('ufo.promise')` supplies `new`, `resolve` and
-`reject`. For example, this function wraps a callback that supplies an error
-and a list of ranges.
-
-```lua
-local promise = require('ufo.promise')
-
-local function provider(bufnr)
-    return promise.new(function(resolve, reject)
-        -- Replace fetch_ranges with your callback-based source.
-        fetch_ranges(bufnr, function(err, ranges)
-            if err then
-                reject(err)
-            else
-                resolve(ranges)
-            end
-        end)
-    end)
-end
-
-require('ufo').setup({provider_selector = {provider, 'indent'}})
-```
-
-To consume a result, use `promise.resolve(ufo.getFolds(bufnr, name))` for
-both immediate and delayed ranges. Chain `:thenCall()`, `:catch()` and
-`:finally()` as before. UFO accepts results from `promise-async` and keeps
-its return type for direct LSP calls if the caller has already loaded
-`require('promise')`. See `:help ufo-promise` and [the examples](doc/example.lua).
-
-### Highlight groups
-
-```vim
-" hi default UfoFoldedFg guifg=Normal.foreground
-" hi default UfoFoldedBg guibg=Folded.background
-hi default link UfoPreviewSbar PmenuSbar
-hi default link UfoPreviewThumb PmenuThumb
-hi default link UfoPreviewWinBar UfoFoldedBg
-hi default link UfoPreviewCursorLine Visual
-hi default link UfoFoldedEllipsis Comment
-hi default link UfoCursorFoldedLine CursorLine
-```
-
-- `UfoFoldedFg`: Foreground for raw text of folded line.
-- `UfoFoldedBg`: Background of folded line.
-- `UfoPreviewSbar`: Scroll bar of preview window, only take effect if the border is missing right
-  horizontal line, like `border = 'none'`.
-- `UfoPreviewCursorLine`: Highlight current line in preview window if it isn't the start of folded
-  lines.
-- `UfoPreviewWinBar`: Virtual winBar of preview window.
-- `UfoPreviewThumb`: Thumb of preview window.
-- `UfoFoldedEllipsis`: Ellipsis at the end of folded line, invalid if `fold_virt_text_handler` is
-  set.
-- `UfoCursorFoldedLine`: Highlight the folded line under the cursor
-
-## Advanced configuration
-
-Configuration can be found at [example.lua](./doc/example.lua)
-
-### Customize configuration
-
-```lua
-local ftMap = {
-    vim = 'indent',
-    python = {'indent'},
-    git = ''
-}
-require('ufo').setup({
-    open_fold_hl_timeout = 150,
-    close_fold_kinds_for_ft = {
-        default = {'imports', 'comment'},
-        json = {'array'},
-        c = {'comment', 'region'}
-    },
-    close_fold_current_line_for_ft = {
-        default = true,
-        c = false
-    },
-    preview = {
-        win_config = {
-            border = {'', '─', '', '', '', '─', '', ''},
-            winhighlight = 'Normal:Folded',
-            winblend = 0
-        },
-        mappings = {
-            scrollU = '<C-u>',
-            scrollD = '<C-d>',
-            -- Leave [f and ]f available for parent and child navigation.
-            jumpTop = 'gg',
-            jumpBot = 'G'
-        }
-    },
-    provider_selector = function(bufnr, filetype, buftype)
-        -- An unlisted filetype uses the default LSP/indent chain.
-        return ftMap[filetype]
-    end
-})
-vim.keymap.set('n', 'zR', require('ufo').openAllFolds)
-vim.keymap.set('n', 'zM', require('ufo').closeAllFolds)
-vim.keymap.set('n', 'zr', require('ufo').openFoldsExceptKinds)
-vim.keymap.set('n', 'zm', require('ufo').closeFoldsWith) -- closeAllFolds == closeFoldsWith(0)
-vim.keymap.set('n', 'K', function()
-    local winid = require('ufo').peekFoldedLinesUnderCursor()
-    if not winid then
-        -- For coc.nvim, use vim.fn.CocActionAsync('definitionHover') here.
-        vim.lsp.buf.hover()
-    end
-end)
-```
+A custom provider can use `local promise = require('ufo.promise')` and wrap
+a callback with `promise.new(function(resolve, reject) ... end)`.
+Use `promise.resolve(ufo.getFolds(bufnr, name))` to consume immediate and
+delayed results with `:thenCall()`, `:catch()` and `:finally()`. UFO accepts
+external promises and preserves the return type of direct LSP calls when
+`require('promise')` is already loaded. See `:help ufo-promise`.
 
 ### Customize fold text
 
-This handler adds the number of hidden lines to the fold header.
-
-<p align="center">
-    <img width="864px" src=https://user-images.githubusercontent.com/17562139/174121926-e90a962d-9fc9-428a-bd53-274ed392c68d.png>
-</p>
+A handler receives highlighted chunks, one-based line numbers, the available
+width in screen cells, a truncation helper and the window context. This example
+shows just the number of hidden lines in the current buffer.
 
 ```lua
-local handler = function(virtText, lnum, endLnum, width, truncate)
-    local newVirtText = {}
-    local suffix = (' 󰁂 %d '):format(endLnum - lnum)
-    local sufWidth = vim.fn.strdisplaywidth(suffix)
-    local targetWidth = width - sufWidth
-    local curWidth = 0
-    for _, chunk in ipairs(virtText) do
-        local chunkText = chunk[1]
-        local chunkWidth = vim.fn.strdisplaywidth(chunkText)
-        if targetWidth > curWidth + chunkWidth then
-            table.insert(newVirtText, chunk)
-        else
-            chunkText = truncate(chunkText, targetWidth - curWidth)
-            local hlGroup = chunk[2]
-            table.insert(newVirtText, {chunkText, hlGroup})
-            chunkWidth = vim.fn.strdisplaywidth(chunkText)
-            -- str width returned from truncate() may less than 2nd argument, need padding
-            if curWidth + chunkWidth < targetWidth then
-                suffix = suffix .. (' '):rep(targetWidth - curWidth - chunkWidth)
-            end
-            break
-        end
-        curWidth = curWidth + chunkWidth
-    end
-    table.insert(newVirtText, {suffix, 'MoreMsg'})
-    return newVirtText
-end
-
--- global handler
--- `handler` is the 2nd parameter of `setFoldVirtTextHandler`,
--- check out `./lua/ufo.lua` and search `setFoldVirtTextHandler` for detail.
-require('ufo').setup({
-    fold_virt_text_handler = handler
-})
-
--- buffer scope handler
--- will override global handler if it is existed
--- local bufnr = vim.api.nvim_get_current_buf()
--- require('ufo').setFoldVirtTextHandler(bufnr, handler)
+require('ufo').setFoldVirtTextHandler(0, function(_, first, last, width, truncate)
+    return {{truncate(('%d hidden'):format(last - first), width), 'Comment'}}
+end)
 ```
 
-## Sponsors
+Pass a handler as `fold_virt_text_handler` in `setup()` to use it globally.
+[Example recipes](doc/example.lua) show how to keep highlighted text beside
+the count, choose providers by filetype, combine peek and hover, and apply
+a delayed result safely.
 
-A special thanks to [zmto](https://zmto.com) for sponsoring nvim-ufo! Their support is greatly appreciated and helps drive the project forward.
+### Highlight groups
 
-## Feedback
+| Group | Purpose |
+| --- | --- |
+| `UfoFoldedFg`, `UfoFoldedBg` | Header foreground and background |
+| `UfoFoldedEllipsis` | Default header suffix |
+| `UfoCursorFoldedLine` | Closed header under the cursor |
+| `UfoPreviewWinBar`, `UfoPreviewCursorLine` | Pinned header and current line in the preview |
+| `UfoPreviewSbar`, `UfoPreviewThumb` | Preview scrollbar and thumb |
 
-- If you get an issue or come up with an awesome idea, don't hesitate to open an issue in github.
-- If you think this plugin is useful or cool, consider rewarding it a star.
-
-## License
-
-The project is licensed under a BSD-3-clause license. See [LICENSE](./LICENSE) file for details.
+See the [contributor guide](CONTRIBUTING.md) to diagnose a missing fold, run
+the tests or report a reproducible problem. This fork uses the
+[BSD 3-Clause license](LICENSE).

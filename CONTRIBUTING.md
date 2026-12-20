@@ -3,8 +3,8 @@
 ## Run a fold from your checkout
 
 With Git and Neovim on your PATH, clone UFO and run it directly. These commands
-use Bash, including Git Bash on Windows. CI runs Neovim 0.12.0, 0.12.6 and
-0.13.0 on Linux, plus 0.12.6 on macOS and Windows.
+use Bash, including Git Bash on Windows. CI runs Neovim 0.12.0, 0.12.7 and
+0.13.0 on Linux, plus 0.12.7 on macOS and Windows.
 
 ```sh
 git clone https://github.com/abhi-k9/nvim-ufo.git
@@ -42,7 +42,13 @@ A whole-tree StyLua check is advisory.
 2. [The buffer model](lua/ufo/model/buffer.lua) receives Neovim's `on_lines` callback. It records the changedtick and sends `BufLinesChanged` to consumers such as the [indent provider](lua/ufo/provider/indent.lua). Separately, the editor's `TextChanged` event schedules [Fold.update](lua/ufo/fold/init.lua), which groups rapid edits into one request.
 3. [The provider chain](lua/ufo/provider/init.lua) accepts ranges, a promise or a Neovim 0.13+ task. A provider can return `{}` to clear its folds or signal `UfoFallbackException` to try the next provider. Before applying a response, `Fold.update` checks the request identity, buffer identity, filetype, buftype and changedtick. A late response must never overwrite a newer request or an explicit `applyFolds()` call.
 4. [The fold manager](lua/ufo/fold/manager.lua) stores the provider result on the buffer, then visits eligible windows. Two splits can have different folds closed over the same text. Row insertions and deletions move each distinct snapshot of previously applied ranges. Matching those bounds against the window distinguishes provider folds from manual folds. The manager recovers each window's closed ranges before [the driver](lua/ufo/fold/driver.lua) rebuilds its manual folds. A buffer extmark can track a closed header across edits, but it has only one endpoint per header and is shared by every split.
-5. On redraw, [the decorator](lua/ufo/decorator.lua) finds visible fold headers. [The renderer](lua/ufo/render/init.lua) combines highlights and inline text into the chunks shown on a closed fold. After redraw, compare the visible headers' captured highlights and inline text with live extmarks. IDs alone cannot detect in-place changes. For a peek, [the preview](lua/ufo/preview/init.lua) owns the scratch buffers and temporary mappings until the session closes. Trace translates the selected scratch line back to its source line.
+5. On redraw, [the decorator](lua/ufo/decorator.lua) caches visible headers on the [window](lua/ufo/model/window.lua). The [renderer](lua/ufo/render/init.lua) combines highlights and inline text. Compare their contents after redraw because an extmark can change in place. A width, conceal level, handler, syntax or fold kind change can also invalidate a header without changing the text.
+6. The [preview](lua/ufo/preview/init.lua) uses the source window's header and owns its scratch buffers and temporary mappings. Trace translates the selected scratch line back to its source line.
+
+The fold driver resolves its optional native symbols before changing any
+folds. If a symbol is unavailable, the Ex driver builds inner folds first.
+Keep ordering in the driver so custom providers work in either case and
+caller-owned tables keep their original order.
 
 ### Buffer ownership and memory
 
@@ -54,15 +60,14 @@ stays detached, the next edit retires the subscription without sending an
 event. A real wipe also drops the explicit detach flag after the editor
 invalidates the handle. A rename can fire the same event with a valid handle.
 
-Previously, each dormant callback kept a full text-slot array until the next
-edit or unload. That retention was temporary. Explicit detach flags for
-wiped buffers could survive for the entire manager session.
-
-The buffer now reads requested spans directly from Neovim. Only providers
+The buffer reads requested spans directly from Neovim. Only providers
 that scan a buffer build their own per-line results. Closed headers use a
 sparse table. After a row change, move the surviving keys to match the
 extmarks Neovim has already moved. Use `pairs` to visit these headers because
-the first closed fold can be anywhere in the buffer.
+the first closed fold can be anywhere in the buffer. The indentation and
+marker providers share [cache logic](lua/ufo/provider/linecache.lua). Each
+owns its results. Move the intact suffix once per edit and mark changed
+rows with `false` until the provider next reads them.
 
 ## Trace asynchronous work
 
@@ -155,20 +160,21 @@ nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c 'luafile tests/folding.lua
 | [selection.lua](tests/selection.lua) | Filetype changes, buffer flags and late parsers or queries |
 | [split-folds.lua](tests/split-folds.lua) | Independent closed folds, cursor positions and viewports after an edit |
 
-Run all standalone suites with only UFO on the runtime path. Each script starts with fresh buffers, mappings and provider state.
+Run all standalone suites in fresh Neovim processes with `make test`.
+To exercise the Ex driver on a LuaJIT build and the Coc adapter with a
+controlled document and server, run these additional checks.
 
 ```sh
-for suite in tests/*.lua; do
-  nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' -c "luafile $suite" || exit 1
-done
+nvim --headless -u NONE -i NONE --cmd 'set rtp^=.' --cmd 'lua jit=nil' -c 'luafile tests/split-folds.lua'
+node --test tests/compat/coc.js
 ```
 
 ### Static checks
 
-Run `make lint` with `lua-language-server` on your PATH. The Makefile
-expects Neovim's runtime Lua files under `$HOME/.local/share/nvim/runtime/lua`.
-For a release archive, use a disposable home with
-`$HOME/.local/share/nvim` linked to its `share/nvim` directory.
+Run `make lint` with `nvim` and `lua-language-server` on your PATH. The
+Makefile queries that Neovim for its runtime and isolates each diagnostic
+run. After editing help, run `nvim --headless -u NONE -i NONE -c 'helptags doc' -c qa`.
+The generated tags are ignored. Run `make clean` to remove them.
 
 ### Optional compatibility check
 
@@ -204,4 +210,4 @@ Pull requests, pushes to `main` and manual runs verify the same five platform an
 
 Start in the affected window. `:UfoInspect` reports the buffer's provider chain, selected provider and fold status. `:setlocal foldenable? foldmethod? foldlevel?` shows that window's options. Compare `:echo foldlevel(line('.'))` (nesting depth) and `:echo foldclosed(line('.'))` (the closed header or `-1`). These checks distinguish a missing range from a fold that is present and open.
 
-For a request that arrives late or falls back unexpectedly, set `UFO_LOG=debug` in the environment before starting Neovim. Run `:lua print(require('ufo.lib.log').path)` to locate the log. The [user reference](doc/ufo.txt) describes the commands, configuration and public API.
+For a request that arrives late or falls back unexpectedly, set `UFO_LOG=debug` in the environment before starting Neovim. Run `:lua print(require('ufo.lib.log').path)` to locate the log. The default level is `warn`. Review logs and screenshots for private paths, source text and credentials before sharing a [bug report](.github/ISSUE_TEMPLATE/bug_report.yml).

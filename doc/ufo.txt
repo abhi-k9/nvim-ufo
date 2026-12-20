@@ -32,7 +32,8 @@ in either window to preview the parent or child fold.
 UFO installs manual folds in eligible windows. The zM and zR mappings above
 preserve 'foldlevel' so that refreshing the ranges keeps open folds visible.
 Use |zc| and |zo| for individual folds. Splits share provider ranges and keep
-their own open and closed folds.
+their own open and closed folds. Headers use each window's text width and
+conceal level.
 
 Calling setup() again closes any preview, replaces the configuration and
 reattaches visible buffers. Omitted options return to their defaults.
@@ -45,6 +46,8 @@ The default order is LSP followed by indentation. The LSP provider uses an
 attached client with folding support. Tree-sitter needs a parser and folding
 queries for the language. UFO reads @fold captures and #make-range! directives
 named "fold". Other captures can supply predicate arguments or endpoints.
+If your folding query used a different capture for the fold itself, rename
+only that capture to @fold. Queries already using @fold need no changes.
 The marker provider reads 'foldmarker'.
 
 If no LSP adapter is ready, UFO tries the next provider immediately. Native
@@ -89,13 +92,14 @@ Commands and troubleshooting                               *nvim-ufo-commands*
 
 :UfoEnableFold / :UfoDisableFold            *:UfoEnableFold* *:UfoDisableFold*
     Resume provider updates and request fresh ranges, or pause updates for
-    the current buffer. Both commands keep the buffer attached.
+    the current buffer. Both commands keep the buffer attached. Reloading
+    the file with :edit! preserves an explicit pause.
 
 :UfoAttach / :UfoDetach                              *:UfoAttach* *:UfoDetach*
     Attach or detach the current buffer. Use :UfoAttach to manage a buffer
     again after explicitly detaching it.
 
-:UfoEnable / :UfoDisable                             *:UfoEnable* *:UfoDisable*
+:UfoEnable / :UfoDisable                            *:UfoEnable* *:UfoDisable*
     Enable or disable the plugin across buffers. Detaching a buffer or
     disabling UFO restores the original window-local 'foldtext' and
     'fillchars' values unless you changed them after UFO set them.
@@ -106,18 +110,36 @@ waiting to be applied. Return to Normal mode in a window displaying the
 buffer and check :setlocal foldenable? foldmethod?. Windows with folding
 disabled or with 'foldmethod' set to "diff" or "marker" keep native folding.
 
+Set UFO_LOG=debug before starting Neovim to trace provider requests. The
+default level is warn. Review the log for private data before sharing it.
+To print the location, run this command. >lua
+
+    print(require('ufo.lib.log').path)
+<
+
 ==============================================================================
 Lua API                                                         *nvim-ufo-api*
 
 Call these functions on require('ufo'). A buffer number of 0 selects the
 current buffer at the time of the call, including for asynchronous requests.
 
+setup([options]), enable(), disable()
+    Configure or restart UFO as described in |nvim-ufo-setup|.
+
+inspect([bufnr])
+    Show the same information as |:UfoInspect| for the specified buffer.
+
+enableFold([bufnr]), disableFold([bufnr])
+    Resume or pause provider updates. Return the previous status or an
+    empty string if the buffer is unattached.
+
 hasAttached([bufnr]), detach([bufnr]), attach([bufnr])
     Check, stop or resume management of a buffer. An explicit detach survives
     window changes and renames within the current UFO session. To keep manual
     folds, decorated headers and previews while skipping provider requests,
     return '' from provider_selector. Attaching alone allocates no per-line
-    text or header arrays.
+    text or header arrays. Calling attach() on an unloaded buffer allows
+    attachment on the next window entry without loading the file.
 
 getFolds(bufnr, providerName)
     Query a provider for an attached buffer. LSP returns a |ufo-promise|.
@@ -126,8 +148,8 @@ getFolds(bufnr, providerName)
     delayed results. UFO cancels superseded automatic native LSP requests
     where possible. It leaves direct getFolds() calls to the caller.
     A range has zero-based, inclusive startLine and endLine fields and an
-    optional kind. For example, {startLine = 0, endLine = 2} spans lines 1
-    through 3 in the editor.
+    optional string kind. For example, {startLine = 0, endLine = 2} spans
+    lines 1 through 3 in the editor.
 
 Provider promises                                               *ufo-promise*
 
@@ -163,6 +185,31 @@ applyFolds(bufnr, ranges)
     updated. This supersedes queued edits, writes and outstanding provider
     requests for this buffer. Later edits can request fresh ranges. Pause
     automatic updates with :UfoDisableFold to manage ranges yourself.
+
+    Pass a list with no gaps. Each range must have integer rows satisfying
+    0 <= startLine <= endLine < line count. An invalid entry raises an error
+    before changing any window. Pass {} to clear provider folds.
+
+setFoldVirtTextHandler(bufnr, handler)
+    Override fold_virt_text_handler for this buffer. UFO calls the handler
+    with (chunks, first, last, width, truncate, ctx). Return a list of
+    {text, highlight} pairs. First and last are one-based, inclusive lines.
+    Width is measured in screen cells. Use truncate(text, width, startCol)
+    to fit a chunk. The optional starting column accounts for tab stops.
+
+    ctx contains bufnr, winid, text and get_fold_kind([lnum]). To read
+    highlighted chunks from other lines in the fold, set
+    enable_get_fold_virt_text = true and call ctx.get_fold_virt_text(lnum).
+    Keep the handler cheap because Neovim calls it during redraw.
+
+goPreviousStartFold(), goPreviousClosedFold(), goNextClosedFold()
+    Move to a previous header, previous closed fold or next closed fold in
+    this window. A count before the mapping repeats the motion.
+
+openAllFolds(), closeAllFolds(), openFoldsExceptKinds([kinds])
+    Open or close folds in this window while keeping 'foldlevel'. The last
+    function closes the specified kinds after opening all folds. Omit kinds
+    to use close_fold_kinds_for_ft for the current filetype.
 
 peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
     Return the preview window ID on success, or nil if no preview opens.
