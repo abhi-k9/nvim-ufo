@@ -22,7 +22,8 @@ function M.getWinByBuf(bufnr)
     end
     local winids = {}
     for _, winid in ipairs(api.nvim_list_wins()) do
-        if bufnr == api.nvim_win_get_buf(winid) then
+        -- A tab can close while its windows are being torn down.
+        if api.nvim_win_is_valid(winid) and bufnr == api.nvim_win_get_buf(winid) then
             table.insert(winids, winid)
         end
     end
