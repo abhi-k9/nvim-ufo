@@ -44,6 +44,35 @@ local function checkFallback(bufnr, ranges)
     end))
 end
 
+local function checkLineHighlights()
+    local render = require('ufo.render')
+    local buf = api.nvim_create_buf(false, true)
+    local ns = api.nvim_create_namespace('ufo_test_line_highlights')
+    api.nvim_set_hl(0, 'UfoTestHeading', {fg = 0xabcdef, ctermfg = 11})
+    api.nvim_set_hl(0, 'UfoTestWord', {fg = 0x456789, ctermfg = 9})
+    api.nvim_buf_set_lines(buf, 0, -1, true, {'αBc', 'next'})
+    local function chunks()
+        return render.captureVirtText(buf, 'αBc', 1, false, {ns}, 0)
+    end
+    -- A line mark can be anchored away from column zero. Its priority
+    -- competes with the word highlight across the entire header.
+    local id = api.nvim_buf_set_extmark(buf, ns, 0, 2, {line_hl_group = 'UfoTestHeading', priority = 400})
+    api.nvim_buf_set_extmark(buf, ns, 0, 2, {end_col = 3, hl_group = 'UfoTestWord', priority = 200})
+    -- Preview ranges may start partway through an intermediate line.
+    local marks = require('ufo.render.extmark').getHighlightsAndInlayByRange(buf, {0, 2}, {1, 1}, {ns})
+    local line = vim.tbl_filter(function(m) return m[5] == 'UfoTestHeading' end, marks)
+    assert(#line == 1 and line[1][2] == 2 and line[1][4] == 4 and line[1][8] == ns)
+    local high, before = chunks()
+    assert(#high == 1 and high[1][1] == 'αBc' and high[1][2] == 'UfoTestHeading',
+        'fold header lost its whole-line foreground')
+    api.nvim_buf_set_extmark(buf, ns, 0, 2, {id = id, line_hl_group = 'UfoTestHeading', priority = 100})
+    local low, after = chunks()
+    assert(not vim.deep_equal(before, after), 'priority change did not invalidate the header')
+    assert(#low == 3 and low[1][2] == 'UfoTestHeading' and low[2][2] == 'UfoTestWord'
+        and low[3][2] == 'UfoTestHeading', vim.inspect(low))
+    api.nvim_buf_delete(buf, {force = true})
+end
+
 local function checkRendering()
     local truncate = require('ufo.utils').truncateStrByWidth
     assert(truncate('a\tb', 8) == 'a\t' and truncate('\tb', 7, 1) == '\t')
@@ -169,6 +198,7 @@ local function run()
     assert(vim.tbl_contains(inspect(bufnr), 'Fallback provider: external'))
     checkFallback(bufnr, newer)
     checkRendering()
+    checkLineHighlights()
     local previous = fold.update(bufnr)
     local update = fold.update(bufnr)
     requests[#requests](newer)

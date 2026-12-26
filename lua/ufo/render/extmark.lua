@@ -20,6 +20,16 @@ function M.getHighlightsAndInlayByRange(bufnr, startRange, endRange, namespaces)
             local ec = details.end_col or (sc + 1)
             local hlGroup = details.hl_group
             local priority = details.priority or 4096
+            -- A line decoration covers the text on its row, regardless of
+            -- its anchor. Header requests already supply the byte length.
+            -- Only a multi-line preview needs to read intermediate lines.
+            if details.line_hl_group then
+                local first = sr == startRange[1] and startRange[2] or 0
+                local last = sr == endRow and endCol or #(api.nvim_buf_get_lines(bufnr, sr, sr + 1, false)[1] or '')
+                if last > first then
+                    table.insert(hlRes, {sr, first, sr, last, details.line_hl_group, priority, nil, ns})
+                end
+            end
             local conceal = details.conceal
             if conceal then
                 hlGroup = hlGroup or 'Normal'
