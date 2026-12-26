@@ -137,8 +137,22 @@ local function checkProviders(buf)
     assert(tostring(err):find('provider failed', 1, true))
 end
 
+local function checkClosedWindow(buf)
+    local live = api.nvim_get_current_win()
+    vim.cmd('tabnew')
+    local closed = api.nvim_get_current_win()
+    vim.cmd('tabclose')
+    -- Replay a stale window snapshot with a real invalidated handle.
+    local list = api.nvim_list_wins
+    api.nvim_list_wins = function() return {closed, live} end
+    local ok, win, others = pcall(require('ufo.utils').getWinByBuf, buf)
+    api.nvim_list_wins = list
+    assert(ok and win == live and not others, tostring(win))
+end
+
 local function run()
     local buf = api.nvim_get_current_buf()
+    checkClosedWindow(buf)
     local lines = {}
     for i = 1, 10000 do lines[i] = tostring(i) end
     api.nvim_buf_set_lines(buf, 0, -1, true, lines)
