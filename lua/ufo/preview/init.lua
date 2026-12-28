@@ -56,7 +56,12 @@ end
 -- Never continue a mapping or change window options in the new session.
 function Preview:focus(winid)
     local session = self.detachDisposables
-    api.nvim_set_current_win(winid)
+    local ok, err = pcall(api.nvim_set_current_win, winid)
+    if not ok then
+        -- WinEnter can raise after focus moved and mappings were installed.
+        if self.detachDisposables == session then self.close() end
+        error(err, 0)
+    end
     if self.detachDisposables ~= session then return false end
     if api.nvim_get_current_win() ~= winid or not self:sourceFold() then
         self.close()

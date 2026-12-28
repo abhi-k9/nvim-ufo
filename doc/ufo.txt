@@ -220,6 +220,8 @@ peekFoldedLinesUnderCursor([enter [, nextLineIncluded]])
     Editing, reloading or replacing the source buffer dismisses the preview.
     Trace checks the original window, cursor and closed fold again after
     switching focus, so a WinEnter handler can redirect the cursor safely.
+    If that handler raises an error, UFO closes the affected preview and
+    releases its mappings before propagating the error.
 
 closeFoldsWith([level])
     Close folds deeper than level while preserving 'foldlevel'. A mapping

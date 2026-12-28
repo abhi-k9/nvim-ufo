@@ -41,6 +41,15 @@ local function checkSource()
     assert(not peek(true), 'returned a window that closed during entry')
     assert(api.nvim_get_current_win() == source and not vim.wo.cursorline)
 
+    api.nvim_create_autocmd('WinEnter', {
+        once = true,
+        callback = function() error('preview entry failed') end
+    })
+    local ok, err = pcall(peek, true)
+    assert(not ok and tostring(err):find('preview entry failed', 1, true), 'lost WinEnter error')
+    assert(not preview.detachDisposables and not preview.renderTimer, 'failed entry retained preview state')
+    assert(api.nvim_get_current_win() == source and fn.maparg('q', 'n') == '', 'failed entry retained mappings')
+
     local win = assert(peek(true))
     local other = api.nvim_create_buf(true, false)
     api.nvim_buf_set_lines(other, 0, -1, true, {'first', 'second', 'last'})

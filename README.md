@@ -199,7 +199,9 @@ Call public functions on `require('ufo')`. For example,
 `closeFoldsWith(1)` leaves the first fold level open, and
 `peekFoldedLinesUnderCursor(true)` enters the preview and returns its window
 ID if the cursor is on a closed fold. See `:help nvim-ufo-api` for range
-coordinates and return values when writing a provider. [Annotated Lua API](./lua/ufo.lua)
+coordinates and return values when writing a provider. If entering a
+preview fails, inspect `:verbose autocmd WinEnter`. UFO releases the failed
+preview's temporary mappings so you can retry. [Annotated Lua API](./lua/ufo.lua)
 
 A custom provider can use `local promise = require('ufo.promise')` and wrap
 a callback with `promise.new(function(resolve, reject) ... end)`.
