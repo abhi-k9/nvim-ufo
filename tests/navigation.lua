@@ -144,7 +144,10 @@ local function checkClosedWindow(buf)
     vim.cmd('tabclose')
     -- Replay a stale window snapshot with a real invalidated handle.
     local list = api.nvim_list_wins
-    api.nvim_list_wins = function() return {closed, live} end
+    local function staleWindows()
+        return {closed, live}
+    end
+    api.nvim_list_wins = staleWindows
     local ok, win, others = pcall(require('ufo.utils').getWinByBuf, buf)
     api.nvim_list_wins = list
     assert(ok and win == live and not others, tostring(win))
